@@ -12,7 +12,8 @@
 | [docs/travel-journal-blueprint-v0.2.md](docs/travel-journal-blueprint-v0.2.md) | 当前版本的产品与开发蓝图：功能范围、权限、记账与 AA 规则、架构、分阶段计划 |
 | [docs/pwa-photo-sharing-mvp-v0.1.md](docs/pwa-photo-sharing-mvp-v0.1.md) | 第一个验证版本（PWA 照片共享）的功能和两部真机的验收步骤 |
 | [apps/photo-share-demo/](apps/photo-share-demo/) | 照片共享 demo：React + Vite 前端，Node 标准库后端 |
-| [tmp/](tmp/) | 原型的中间文件，可以忽略 |
+| [tmp/topbar-wireframe.html](tmp/topbar-wireframe.html) | 首页、行程、相册、账本的可点击线框（2026-11-05 确认），用浏览器直接打开 |
+| [tmp/](tmp/) | 其余是旧原型的中间文件，可以忽略 |
 
 ## 产品文档阅读顺序
 

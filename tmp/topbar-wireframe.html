@@ -1,0 +1,740 @@
+<meta charset="utf-8">
+<title>旅行房间线框</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: 左边一台手机线框可点可滑，右边是标注和状态切换；窄屏时上下堆叠 */
+:root {
+  --bg: #eef1f4; --phone: #ffffff; --ink: #1d2730; --muted: #6b7782;
+  --line: #cfd7de; --fill: #e4e9ee; --accent: #2f6a9f; --accent-soft: #dbe7f2;
+  --ok: #2e8b57; --news: #d64545; --warn: #c98a12; --scrim: rgba(20,30,40,.38);
+  --hand: "Caveat", "Segoe Print", cursive;
+  --body: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12171c; --phone: #1b2229; --ink: #e3e9ee; --muted: #94a1ad;
+  --line: #34404b; --fill: #26303a; --accent: #7fb2e0; --accent-soft: #23384c;
+  --ok: #5cc28a; --news: #ef6b6b; --warn: #e3ad45; --scrim: rgba(0,0,0,.55); color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12171c; --phone: #1b2229; --ink: #e3e9ee; --muted: #94a1ad;
+  --line: #34404b; --fill: #26303a; --accent: #7fb2e0; --accent-soft: #23384c;
+  --ok: #5cc28a; --news: #ef6b6b; --warn: #e3ad45; --scrim: rgba(0,0,0,.55); color-scheme: dark }
+body { background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 14px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 24px 40px; }
+.wrap { max-width: 980px; margin: 0 auto; display: grid; grid-template-columns: 360px minmax(0,1fr); gap: 40px; align-items: start; }
+@media (max-width: 760px) { .wrap { grid-template-columns: minmax(0,1fr); gap: 28px; } }
+h1 { font-size: 20px; margin: 0 0 4px; text-wrap: balance; }
+.sub { color: var(--muted); margin: 0 0 20px; line-height: 1.6; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+/* 手机 */
+.phone { width: 100%; max-width: 360px; aspect-ratio: 9 / 18.5; margin: 0 auto; background: var(--phone);
+  border: 2px solid var(--line); border-radius: 34px; position: relative; overflow: hidden; display: flex; flex-direction: column; }
+.status { height: 26px; flex: none; }
+.topbar { display: grid; grid-template-columns: 56px minmax(0,1fr) 72px; align-items: center; padding: 4px 14px 10px; border-bottom: 1px dashed var(--line); }
+.room-name { text-align: center; font-weight: 600; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.room-name small { display: block; font-weight: 400; font-size: 11px; color: var(--muted); }
+.av { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 600;
+  background: var(--accent-soft); color: var(--accent); border: 2px solid var(--phone); }
+.av.them { background: var(--fill); color: var(--ink); }
+.av.empty { background: transparent; border: 2px dashed var(--muted); color: var(--muted); font-size: 18px; font-weight: 400; }
+.me-btn { justify-self: start; }
+.room-btn { justify-self: end; display: flex; position: relative; padding: 2px; }
+.room-btn .av + .av { margin-left: -12px; }
+.dot { position: absolute; right: 0; top: 0; width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--phone); }
+.dot.ok { background: var(--ok); } .dot.news { background: var(--news); } .dot.warn { background: var(--warn); }
+</style>
+<style>
+/* 首页占位内容 */
+.home { flex: 1; padding: 16px 14px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+.ph { background: var(--fill); border-radius: 14px; color: var(--muted); display: grid; place-items: center; font-size: 12px; text-align: center; padding: 10px; }
+.ph.big { height: 34%; } .ph.mid { height: 16%; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tabbar { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px dashed var(--line); padding: 8px 0 16px; }
+.tab { display: grid; justify-items: center; gap: 3px; font-size: 11px; color: var(--muted); }
+.tab::before { content: ""; width: 0; height: 0; border-left: 11px solid transparent; border-right: 11px solid transparent; border-bottom: 18px solid var(--line); }
+.tab.on { color: var(--accent); } .tab.on::before { border-bottom-color: var(--accent); }
+/* 抽屉 */
+.scrim { position: absolute; inset: 0; background: var(--scrim); opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 5; }
+.scrim.show { opacity: 1; pointer-events: auto; }
+.drawer { position: absolute; top: 0; bottom: 0; width: 84%; background: var(--phone); z-index: 6; transition: transform .28s ease;
+  display: flex; flex-direction: column; overflow-y: auto; padding: 34px 16px 20px; gap: 14px; }
+.drawer.left { left: 0; transform: translateX(-101%); border-right: 1px solid var(--line); }
+.drawer.right { right: 0; transform: translateX(101%); border-left: 1px solid var(--line); }
+.drawer.open { transform: translateX(0); }
+@media (prefers-reduced-motion: reduce) { .drawer, .scrim { transition: none; } }
+.d-head { display: flex; align-items: center; justify-content: space-between; }
+.d-head h2 { font-size: 17px; margin: 0; }
+.close { width: 30px; height: 30px; border-radius: 50%; background: var(--fill); font-size: 16px; }
+.d-sec { display: grid; gap: 6px; }
+.d-sec h3 { font-size: 11px; letter-spacing: .06em; color: var(--muted); margin: 0; font-weight: 600; }
+.item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; background: var(--fill); border-radius: 10px; min-width: 0; }
+.item span:last-child { color: var(--muted); font-size: 12px; text-align: right; }
+.item.danger { color: var(--news); background: transparent; border: 1px solid var(--line); }
+.profile-card { display: flex; gap: 12px; align-items: center; }
+.profile-card .av { width: 52px; height: 52px; font-size: 18px; }
+.cover { height: 80px; border-radius: 12px; background: var(--fill); display: grid; place-items: center; color: var(--muted); font-size: 12px; }
+.code { font-family: ui-monospace, Consolas, monospace; letter-spacing: .2em; font-size: 15px; color: var(--ink) !important; }
+.hint-banner { font-size: 12px; padding: 8px 10px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); line-height: 1.5; }
+.hint-banner.warn { background: var(--fill); color: var(--warn); }
+/* 右侧说明 */
+.notes { display: grid; gap: 22px; min-width: 0; }
+.notes h2 { font-size: 15px; margin: 0 0 8px; }
+.seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.seg button { padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); font-size: 13px; }
+.seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--phone); }
+.state-desc { margin: 8px 0 0; color: var(--muted); line-height: 1.6; font-size: 13px; }
+.notes ul { margin: 0; padding-left: 18px; line-height: 1.75; }
+.notes li b { font-weight: 600; }
+.tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); margin-left: 4px; }
+.q { border-left: 3px solid var(--warn); padding-left: 12px; }
+</style>
+<style>
+/* 页面切换、各页通用 */
+[hidden] { display: none !important; }
+.screen { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.pg-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 14px 10px; border-bottom: 1px dashed var(--line); }
+.pg-head h2 { margin: 0; font-size: 18px; }
+.plus { width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: var(--phone); font-size: 20px; line-height: 1; }
+.tab { padding: 0; }
+.quick { height: 64px; border-radius: 14px; background: var(--accent-soft); color: var(--accent); font-weight: 600; font-size: 15px; }
+.scrim { z-index: 20; } .drawer { z-index: 21; }
+.group { display: grid; gap: 6px; }
+.group h3 { margin: 0; font-size: 13px; }
+.group h3 small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+/* 行程 */
+.days { display: flex; gap: 6px; overflow-x: auto; padding: 10px 14px 2px; flex: none; scrollbar-width: none; }
+.day { flex: none; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); font-size: 12px; text-align: center; line-height: 1.3; }
+.day small { display: block; color: var(--muted); font-size: 10px; }
+.day[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--phone); }
+.day[aria-pressed="true"] small { color: inherit; opacity: .85; }
+.plan-item { display: grid; grid-template-columns: 52px minmax(0,1fr) auto; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--fill); text-align: left; width: 100%; }
+.plan-item > span { min-width: 0; }
+.plan-item .time { font-variant-numeric: tabular-nums; font-size: 13px; font-weight: 600; }
+.plan-item .time.none { color: var(--muted); font-weight: 400; font-size: 11px; }
+.plan-item b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plan-item small { color: var(--muted); font-size: 12px; }
+.plan-item.cancel b { text-decoration: line-through; color: var(--muted); }
+.chip { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--phone); color: var(--muted); white-space: nowrap; }
+.chip.done { color: var(--ok); }
+.empty-day { text-align: center; color: var(--muted); padding: 30px 0; font-size: 13px; line-height: 1.7; }
+/* 相册 */
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.thumb { aspect-ratio: 1; max-width: 100%; border-radius: 6px; background: var(--fill); color: var(--muted); font-size: 10px; display: grid; place-items: end start; padding: 4px; }
+.thumb.t2 { background: var(--accent-soft); }
+.up-hint { margin: 10px 14px 0; }
+/* 账本 */
+.settle { background: var(--accent-soft); border-radius: 14px; padding: 14px; display: grid; gap: 10px; }
+.settle .total { font-size: 12px; color: var(--muted); }
+.settle .total b { display: block; font-size: 24px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.settle .bal { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.settle .bal b { color: var(--accent); font-variant-numeric: tabular-nums; }
+.btn { padding: 7px 14px; border-radius: 999px; background: var(--accent); color: var(--phone); font-size: 13px; white-space: nowrap; }
+.btn.ghost { background: transparent; border: 1px solid var(--line); color: var(--ink); }
+.btn.ghost.danger-t { color: var(--news); }
+.wide { width: 100%; padding: 10px; }
+.exp { display: grid; grid-template-columns: 34px minmax(0,1fr) auto; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--fill); text-align: left; width: 100%; }
+.exp > span { min-width: 0; }
+.exp .cat { width: 34px; height: 34px; border-radius: 10px; background: var(--phone); display: grid; place-items: center; font-size: 12px; color: var(--muted); }
+.exp b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.exp small { color: var(--muted); font-size: 12px; }
+.exp .amt { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.exp .amt small { display: block; font-weight: 400; }
+.exp.repay .cat { color: var(--ok); }
+/* 二级页：从右侧盖上来，盖住整台手机 */
+.sheet { position: absolute; inset: 0; z-index: 10; background: var(--phone); display: flex; flex-direction: column; transform: translateX(101%);
+  visibility: hidden; transition: transform .26s ease, visibility 0s linear .26s; }
+.sheet.open { transform: translateX(0); visibility: visible; transition: transform .26s ease; }
+a.btn { display: block; text-align: center; text-decoration: none; box-sizing: border-box; }
+@media (prefers-reduced-motion: reduce) { .sheet { transition: none; } }
+.sh-head { display: grid; grid-template-columns: 56px minmax(0,1fr) 56px; align-items: center; padding: 30px 10px 10px; border-bottom: 1px dashed var(--line); }
+.sh-head h2 { margin: 0; font-size: 16px; text-align: center; }
+.back { justify-self: start; padding: 6px; color: var(--accent); }
+.sh-head .save { justify-self: end; padding: 6px; color: var(--accent); font-weight: 600; }
+.field { display: grid; gap: 4px; }
+.field > span { font-size: 12px; color: var(--muted); }
+.field input, .field textarea, .field select { font: inherit; color: var(--ink); background: var(--fill); border: 1px solid transparent; border-radius: 10px; padding: 9px 10px; width: 100%; min-width: 0; box-sizing: border-box; }
+.field input:focus, .field textarea:focus, .field select:focus { outline: none; border-color: var(--accent); }
+.row-f { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; }
+.money { display: grid; grid-template-columns: 76px minmax(0,1fr); gap: 8px; }
+.money input { font-size: 20px; font-variant-numeric: tabular-nums; }
+.conv { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.pills button { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); font-size: 13px; }
+.pills button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--phone); }
+.preview { padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); font-size: 13px; line-height: 1.6; font-variant-numeric: tabular-nums; }
+.kv { display: grid; gap: 6px; }
+.big-photo { aspect-ratio: 4 / 3; max-width: 100%; border-radius: 12px; background: var(--fill); color: var(--muted); display: grid; place-items: center; font-size: 12px; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.tags span { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: var(--fill); }
+.note { padding: 8px 10px; border-radius: 10px; background: var(--fill); font-size: 13px; line-height: 1.5; }
+.note small { display: block; color: var(--muted); font-size: 11px; }
+.link-box { display: grid; gap: 6px; }
+.decided li { color: var(--ink); }
+</style>
+</style>
+<div class="wrap">
+<div>
+  <div class="phone" id="phone">
+    <div class="status"></div>
+    <section class="screen" id="pg-home" aria-label="首页">
+    <header class="topbar">
+      <button class="me-btn" id="meBtn" aria-label="打开我的资料"><span class="av">我</span></button>
+      <div class="room-name">长野雪国之旅<small>名古屋 · 长野</small></div>
+      <button class="room-btn" id="roomBtn" aria-label="打开房间信息">
+        <span class="av">我</span><span class="av them" id="themAv">J</span><span class="dot ok" id="dot"></span>
+      </button>
+    </header>
+    <main class="home">
+      <div class="ph big">主卡片（倒计时 / 第 N 天）<br>本次不改</div>
+      <div class="ph mid">下一站 / 计划进度</div>
+      <div class="row2">
+        <button class="quick" id="qPlan">写计划</button>
+        <button class="quick" id="qExp">记一笔</button>
+      </div>
+    </main>
+    </section>
+    <section class="screen" id="pg-plan" aria-label="行程" hidden>
+      <header class="pg-head"><h2>行程</h2><button class="plus" data-open="sh-plan-edit" aria-label="新建行程">+</button></header>
+      <div class="days" id="days"></div>
+      <div class="scroll" id="planList"></div>
+    </section>
+    <section class="screen" id="pg-photo" aria-label="相册" hidden>
+      <header class="pg-head"><h2>相册</h2><button class="plus" aria-label="上传照片" id="upBtn">+</button></header>
+      <div class="hint-banner up-hint" id="upHint" hidden>线框里不真的上传。实际会打开手机相册，照片按拍摄日期自动归到对应的那一天。</div>
+      <div class="scroll" id="photoList"></div>
+    </section>
+    <section class="screen" id="pg-acc" aria-label="账本" hidden>
+      <header class="pg-head"><h2>账本</h2><button class="plus" data-open="sh-exp-edit" aria-label="记一笔">+</button></header>
+      <div class="scroll">
+        <div class="settle">
+          <div class="total">这次旅行一共花了<b id="accTotal">¥0</b></div>
+          <div class="bal"><span id="accBal">已结清</span><button class="btn" data-open="sh-repay">记还款</button></div>
+        </div>
+        <div id="expList" style="display:grid;gap:12px"></div>
+      </div>
+    </section>
+    <nav class="tabbar" id="tabbar">
+      <button class="tab on" data-tab="home">home</button><button class="tab" data-tab="plan">plan</button><button class="tab" data-tab="photo">photo</button><button class="tab" data-tab="acc">Acc</button>
+    </nav>
+    <section class="sheet" id="sh-plan-edit" aria-label="新建行程">
+      <header class="sh-head"><button class="back" data-back>取消</button><h2 id="planEditTitle">新建行程</h2><button class="save" id="planSave">保存</button></header>
+      <div class="scroll">
+        <label class="field"><span>标题</span><input id="pe-title" placeholder="比如：野泽温泉滑雪"></label>
+        <div class="row-f">
+          <label class="field"><span>哪一天</span><select id="pe-day"></select></label>
+          <label class="field"><span>时间（可以不填）</span><input id="pe-time" type="time"></label>
+        </div>
+        <label class="field"><span>地点</span><input id="pe-place" placeholder="比如：野泽温泉滑雪场"></label>
+        <label class="field"><span>备注</span><textarea id="pe-note" rows="3" placeholder="要带的东西、订票信息……"></textarea></label>
+        <p class="conv">不填时间的条目排在当天最上面，标成"待定"。</p>
+      </div>
+    </section>
+    <section class="sheet" id="sh-plan-detail" aria-label="行程详情">
+      <header class="sh-head"><button class="back" data-back>‹ 行程</button><h2>行程详情</h2><span></span></header>
+      <div class="scroll" id="planDetail"></div>
+    </section>
+    <section class="sheet" id="sh-photo" aria-label="照片详情">
+      <header class="sh-head"><button class="back" data-back>‹ 相册</button><h2 id="photoTitle">照片</h2><span></span></header>
+      <div class="scroll">
+        <div class="big-photo">大图（沿用现在 demo 的照片详情页）</div>
+        <div class="d-sec"><h3>地点</h3><div class="item"><span id="photoPlace">野泽温泉</span><span>改 ›</span></div></div>
+        <div class="d-sec"><h3>标签</h3><div class="tags"><span>#滑雪</span><span>#雪</span><span>＋ 加标签</span></div></div>
+        <div class="d-sec"><h3>备注</h3>
+          <div class="note"><small>jjm</small>雪比想象的还大</div>
+          <div class="item"><span>写一条备注…</span><span></span></div>
+        </div>
+      </div>
+    </section>
+    <section class="sheet" id="sh-exp-edit" aria-label="记一笔">
+      <header class="sh-head"><button class="back" data-back>取消</button><h2>记一笔</h2><button class="save" id="expSave">保存</button></header>
+      <div class="scroll">
+        <div class="field"><span>金额</span>
+          <div class="money">
+            <select id="ee-cur" aria-label="币种"><option value="JPY">日元</option><option value="CNY">人民币</option></select>
+            <input id="ee-amt" inputmode="decimal" placeholder="0" aria-label="金额">
+          </div>
+          <span class="conv" id="ee-conv">按 1 日元 ≈ 0.048 元 换算</span>
+        </div>
+        <div class="row-f">
+          <label class="field"><span>名称</span><input id="ee-name" placeholder="比如：拉面"></label>
+          <label class="field"><span>哪一天</span><select id="ee-day"></select></label>
+        </div>
+        <div class="field"><span>类别</span><div class="pills" id="ee-cat"></div></div>
+        <div class="field"><span>谁付的</span><div class="pills" id="ee-payer"></div></div>
+        <div class="field"><span>怎么分</span><div class="pills" id="ee-split"></div></div>
+        <div class="row-f" id="ee-custom" hidden>
+          <label class="field"><span>我承担（元）</span><input id="ee-me" inputmode="decimal"></label>
+          <label class="field"><span>jjm 承担（元）</span><input id="ee-them" inputmode="decimal"></label>
+        </div>
+        <div class="preview" id="ee-preview"></div>
+      </div>
+    </section>
+    <section class="sheet" id="sh-exp-detail" aria-label="费用详情">
+      <header class="sh-head"><button class="back" data-back>‹ 账本</button><h2>费用详情</h2><span></span></header>
+      <div class="scroll" id="expDetail"></div>
+    </section>
+    <section class="sheet" id="sh-repay" aria-label="记还款">
+      <header class="sh-head"><button class="back" data-back>取消</button><h2>记还款</h2><button class="save" id="repaySave">保存</button></header>
+      <div class="scroll">
+        <div class="preview" id="rp-who"></div>
+        <label class="field"><span>还了多少（元）</span><input id="rp-amt" inputmode="decimal"></label>
+        <p class="conv">记了就算，不需要对方确认。记错了可以在账本里点开这条撤销。</p>
+      </div>
+    </section>
+    <div class="scrim" id="scrim"></div>
+    <aside class="drawer left" id="meDrawer" aria-label="我的资料">
+      <div class="d-head"><h2>我的</h2><button class="close" data-close aria-label="关闭">×</button></div>
+      <div class="profile-card"><span class="av">我</span><div><b>vv</b><div style="color:var(--muted);font-size:12px">点头像换照片</div></div></div>
+      <div class="d-sec"><h3>账号（所有房间通用）</h3>
+        <div class="item"><span>昵称</span><span>vv ›</span></div>
+        <div class="item"><span>修改 PIN</span><span>›</span></div>
+      </div>
+      <div class="d-sec"><h3>我的房间</h3>
+        <div class="item"><span>长野雪国之旅</span><span>当前</span></div>
+        <div class="item"><span>＋ 新建房间</span><span>以后再做</span></div>
+      </div>
+      <div class="d-sec"><h3>我在这次旅行</h3>
+        <div class="item"><span>上传照片</span><span>42 张</span></div>
+        <div class="item"><span>记账</span><span>17 笔</span></div>
+      </div>
+      <div class="item danger"><span>退出登录</span><span></span></div>
+    </aside>
+    <aside class="drawer right" id="roomDrawer" aria-label="房间信息">
+      <div class="d-head"><button class="close" data-close aria-label="关闭">×</button><h2>房间信息</h2></div>
+      <div class="hint-banner" id="roomBanner" hidden></div>
+      <div class="cover">房间封面（点击更换）</div>
+      <div class="d-sec"><h3>旅行</h3>
+        <div class="item"><span>房间名</span><span>长野雪国之旅 ›</span></div>
+        <div class="item"><span>目的地</span><span>名古屋 · 长野 ›</span></div>
+        <div class="item"><span>日期</span><span id="dateVal">2027-01-?? → ?? ›</span></div>
+      </div>
+      <div class="d-sec"><h3>成员 <span id="memberCount">2/2</span></h3>
+        <div class="item"><span>vv（我）· 在这个房间叫 vv</span><span>›</span></div>
+        <div class="item" id="themRow"><span>jjm</span><span id="themSeen">5 分钟前在线</span></div>
+      </div>
+      <div class="d-sec" id="inviteSec" hidden><h3>邀请码</h3>
+        <div class="item"><span class="code">483 921</span><span>复制</span></div>
+      </div>
+      <div class="d-sec"><h3>同步</h3>
+        <div class="item"><span>同步状态</span><span id="syncVal">已同步</span></div>
+      </div>
+      <div class="d-sec"><h3>数据</h3>
+        <div class="item"><span>导出全部照片</span><span>›</span></div>
+      </div>
+      <div class="item danger"><span>离开房间</span><span></span></div>
+    </aside>
+  </div>
+</div>
+<section class="notes">
+  <div>
+    <h1>旅行房间 · 线框</h1>
+    <p class="sub">点底部四个 tab 切换页面。首页左边头像是"我的"，右边两个头像是房间信息。里面的行程、照片、账目都是示例，可以新建、点开、记账和记还款试试；刷新页面就恢复原样。</p>
+  </div>
+  <div>
+    <h2>行程日期</h2>
+    <div class="seg" id="dateSeg">
+      <button data-d="none" aria-pressed="true">还没设出发日期</button>
+      <button data-d="set" aria-pressed="false">已设：2027-01-16 出发</button>
+    </div>
+    <p class="state-desc">没设日期时，行程、相册、账本都按"第 1 天、第 2 天"显示；设了以后换成真实日期。</p>
+  </div>
+  <div>
+    <h2>这一轮定下的 <span class="tag">11-05</span></h2>
+    <ul class="decided">
+      <li><b>plan</b>：顶部横向日期条，下面是当天的条目。没填时间的标"待定"，排在最上面。点条目看详情，可以标成已完成或取消。</li>
+      <li><b>photo</b>：只做按天分组的相册。点照片进详情，沿用现在 demo 的地点、标签、备注。拼贴手账以后再做。</li>
+      <li><b>Acc</b>：按人民币结算。记账可以直接填日元，自动换算；保存前显示两人各承担多少。</li>
+      <li><b>还款</b>：记了就算，不需要对方确认。</li>
+      <li><b>首页</b>：两个快捷按钮是"写计划"和"记一笔"，直接打开对应的新建页。</li>
+    </ul>
+  </div>
+  <div>
+    <h2>切换房间状态</h2>
+    <div class="seg" id="seg">
+      <button data-s="ok" aria-pressed="true">两人都在</button>
+      <button data-s="alone" aria-pressed="false">对方没加入</button>
+      <button data-s="warn" aria-pressed="false">同步有问题</button>
+    </div>
+    <p class="state-desc" id="stateDesc"></p>
+  </div>
+  <div>
+    <h2>已经定下的</h2>
+    <ul>
+      <li>左边是<b>我</b>：单个头像，从左侧滑出。</li>
+      <li>右边是<b>我们</b>：两个叠着的头像加状态小圆点，从右侧滑出。</li>
+      <li>profile 是<b>全局</b>的，所以"我的"里有"我的房间"列表；房间里再显示我在这个房间的昵称。</li>
+      <li>顶栏<b>只在首页</b>出现，其他三个 tab 顶部放各自的标题。</li>
+    </ul>
+  </div>
+  <div>
+    <h2>我补的细节 <span class="tag">可以改</span></h2>
+    <ul>
+      <li>中间房间名下面加一行小字写目的地，替代原型里的"with jjm / Japan"。</li>
+      <li>对方没加入时，右边第二个头像变成虚线"+"，点开房间信息，第一块就是邀请码。人满后邀请码隐藏。</li>
+      <li>小圆点：绿 = 已同步，黄 = 有照片没传上去。黄点时点开，顶部有一行说明。</li>
+      <li>"新建房间"先放个位置，不在这次做。</li>
+    </ul>
+  </div>
+  <div class="q">
+    <h2>还要你看的</h2>
+    <ul>
+      <li>"我的"和"房间信息"里的条目，有没有要加或删的？房间信息里"jjm 5 分钟前在线"这一行要不要删？</li>
+      <li>汇率先写死成 1 日元 ≈ 0.048 元。实际做的时候，是每笔记账时自己填汇率，还是整趟旅行用一个固定汇率？</li>
+      <li>类别先放了 餐饮 / 交通 / 住宿 / 门票 / 购物 / 其他，够用吗？</li>
+      <li>tab 名字还是 home / plan / photo / Acc，要不要换成中文或者改名？</li>
+    </ul>
+  </div>
+</section>
+</div>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var scrim = $("scrim"), me = $("meDrawer"), room = $("roomDrawer");
+  function open(d) { close(); d.classList.add("open"); scrim.classList.add("show"); }
+  function close() { me.classList.remove("open"); room.classList.remove("open"); scrim.classList.remove("show"); }
+  $("meBtn").addEventListener("click", function () { open(me); });
+  $("roomBtn").addEventListener("click", function () { open(room); });
+  scrim.addEventListener("click", close);
+  document.querySelectorAll("[data-close]").forEach(function (b) { b.addEventListener("click", close); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") close(); });
+
+  var S = {
+    ok:    { dot: "ok",   them: "J", empty: false, count: "2/2", seen: "5 分钟前在线", sync: "已同步", banner: "", invite: false,
+             desc: "正常状态：两个头像叠在一起，绿点表示数据都已同步。" },
+    alone: { dot: "",     them: "+", empty: true,  count: "1/2", seen: "", sync: "已同步", banner: "把邀请码发给 jjm，对方填进去就能加入。", invite: true,
+             desc: "刚建好房间：第二个头像是虚线 +，点开房间信息，最上面就是邀请码。" },
+    warn:  { dot: "warn", them: "J", empty: false, count: "2/2", seen: "5 分钟前在线", sync: "2 张照片没上传 · 重试", banner: "有 2 张照片还没传上去，连上网络后会自动重试。", invite: false,
+             desc: "同步有问题：黄点。点开后能看到原因和重试按钮。" }
+  };
+  function setState(k) {
+    var s = S[k];
+    $("dot").className = "dot " + s.dot; $("dot").hidden = !s.dot;
+    var t = $("themAv"); t.textContent = s.them; t.className = "av them" + (s.empty ? " empty" : "");
+    $("memberCount").textContent = s.count;
+    $("themRow").hidden = s.empty; $("themSeen").textContent = s.seen;
+    $("syncVal").textContent = s.sync;
+    $("inviteSec").hidden = !s.invite;
+    var b = $("roomBanner"); b.hidden = !s.banner; b.textContent = s.banner; b.className = "hint-banner" + (k === "warn" ? " warn" : "");
+    var inv = $("inviteSec"); if (s.invite) b.parentNode.insertBefore(inv, b.nextSibling);
+    $("stateDesc").textContent = s.desc;
+    document.querySelectorAll("#seg button").forEach(function (x) { x.setAttribute("aria-pressed", String(x.dataset.s === k)); });
+  }
+  document.querySelectorAll("#seg button").forEach(function (x) { x.addEventListener("click", function () { setState(x.dataset.s); }); });
+  setState("ok");
+})();
+</script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var RATE = 0.048, ME = "我", THEM = "jjm", DAYS = 5, WEEK = "日一二三四五六";
+  var dateSet = false, curTab = "home", curDay = 0, seq = 100;
+  function dayName(i) {
+    if (!dateSet) return "第 " + (i + 1) + " 天";
+    var d = new Date(2027, 0, 16 + i);
+    return (d.getMonth() + 1) + "月" + d.getDate() + "日";
+  }
+  function daySub(i) { return dateSet ? "周" + WEEK[new Date(2027, 0, 16 + i).getDay()] : ""; }
+  function yuan(n) { return "¥" + (Math.round(n * 100) / 100).toLocaleString("zh-CN", { maximumFractionDigits: 2 }); }
+  function orig(e) { return e.cur === "JPY" ? e.amt.toLocaleString("zh-CN") + " 日元" : yuan(e.amt); }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function toCny(cur, amt) { return cur === "JPY" ? Math.round(amt * RATE * 100) / 100 : amt; }
+  function row(k, v) { return '<div class="item"><span>' + k + "</span><span>" + v + "</span></div>"; }
+
+  // 示例数据：刷新页面就恢复
+  var plans = [
+    { id: 1, day: 0, time: "", title: "取 JR 车票", place: "名古屋站", note: "护照带上", status: "plan" },
+    { id: 2, day: 0, time: "14:00", title: "热田神宫", place: "热田神宫", note: "", status: "done" },
+    { id: 3, day: 1, time: "08:00", title: "特急信浓去长野", place: "名古屋站", note: "7 号车厢", status: "plan" },
+    { id: 4, day: 1, time: "", title: "晚饭找拉面", place: "长野站附近", note: "", status: "plan" },
+    { id: 5, day: 1, time: "15:00", title: "善光寺", place: "善光寺", note: "时间不够，改天再去", status: "cancel" },
+    { id: 6, day: 2, time: "09:00", title: "野泽温泉滑雪", place: "野泽温泉滑雪场", note: "雪具在山下租", status: "plan" },
+    { id: 7, day: 4, time: "18:00", title: "回程航班", place: "中部国际机场", note: "", status: "plan" }
+  ];
+  var photoCount = [4, 6, 9, 0, 2];
+  function shareOf(e) {
+    e.cny = toCny(e.cur, e.amt);
+    if (e.split === "half") { e.meShare = Math.round(e.cny * 50) / 100; e.themShare = Math.round((e.cny - e.meShare) * 100) / 100; }
+    else if (e.split === "me") { e.meShare = e.cny; e.themShare = 0; }
+    else if (e.split === "them") { e.meShare = 0; e.themShare = e.cny; }
+    return e;
+  }
+  function mkExp(id, day, name, cat, cur, amt, payer, split) {
+    return shareOf({ id: id, day: day, name: name, cat: cat, cur: cur, amt: amt, payer: payer, split: split });
+  }
+  var exps = [
+    mkExp(1, 0, "味噌猪排饭", "餐饮", "JPY", 3200, "me", "half"),
+    mkExp(2, 1, "特急信浓 两张", "交通", "JPY", 15000, "them", "half"),
+    mkExp(3, 2, "滑雪缆车票", "门票", "JPY", 12000, "me", "half"),
+    mkExp(4, 2, "温泉旅馆", "住宿", "CNY", 1800, "me", "half"),
+    mkExp(5, 2, "纪念品", "购物", "JPY", 2500, "them", "them")
+  ];
+  var repays = [];
+  /** 大于 0：jjm 欠我；小于 0：我欠 jjm。 */
+  function balance() {
+    var n = 0;
+    exps.forEach(function (e) { n += (e.payer === "me" ? e.cny : 0) - e.meShare; });
+    repays.forEach(function (r) { n += r.from === "me" ? r.amt : -r.amt; });
+    return Math.round(n * 100) / 100;
+  }
+
+  // ---- tab 和二级页 ----
+  var stack = [];
+  function showTab(t) {
+    curTab = t;
+    ["home", "plan", "photo", "acc"].forEach(function (k) { $("pg-" + k).hidden = k !== t; });
+    document.querySelectorAll("#tabbar .tab").forEach(function (b) {
+      b.classList.toggle("on", b.dataset.tab === t);
+      if (b.dataset.tab === t) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+    });
+  }
+  function openSheet(id) { var s = $(id); s.classList.add("open"); stack.push(s); }
+  function closeSheet() { var s = stack.pop(); if (s) s.classList.remove("open"); }
+  document.querySelectorAll("#tabbar .tab").forEach(function (b) {
+    b.addEventListener("click", function () { while (stack.length) closeSheet(); showTab(b.dataset.tab); });
+  });
+  document.querySelectorAll("[data-back]").forEach(function (b) { b.addEventListener("click", closeSheet); });
+
+  // ---- 行程 ----
+  var STATUS = { plan: "计划中", done: "已完成", cancel: "已取消" };
+  var editingPlan = null;
+  function renderDays() {
+    var h = "";
+    for (var i = 0; i < DAYS; i++) {
+      h += '<button class="day" data-i="' + i + '" aria-pressed="' + (i === curDay) + '">' + dayName(i) +
+        (daySub(i) ? "<small>" + daySub(i) + "</small>" : "") + "</button>";
+    }
+    $("days").innerHTML = h;
+    $("days").querySelectorAll(".day").forEach(function (b) {
+      b.addEventListener("click", function () { curDay = Number(b.dataset.i); renderDays(); renderPlans(); });
+    });
+  }
+  function renderPlans() {
+    var list = plans.filter(function (p) { return p.day === curDay; }).sort(function (a, b) {
+      if (!a.time !== !b.time) return a.time ? 1 : -1; // 待定的排在最上面
+      return a.time.localeCompare(b.time);
+    });
+    if (!list.length) {
+      $("planList").innerHTML = '<div class="empty-day">' + dayName(curDay) + "还没有安排<br>点右上角 + 写一条</div>";
+      return;
+    }
+    $("planList").innerHTML = list.map(function (p) {
+      return '<button class="plan-item' + (p.status === "cancel" ? " cancel" : "") + '" data-id="' + p.id + '">' +
+        '<span class="time' + (p.time ? "" : " none") + '">' + (p.time || "待定") + "</span>" +
+        "<span><b>" + esc(p.title) + "</b><small>" + esc(p.place || "没填地点") + "</small></span>" +
+        '<span class="chip' + (p.status === "done" ? " done" : "") + '">' + STATUS[p.status] + "</span></button>";
+    }).join("");
+    $("planList").querySelectorAll(".plan-item").forEach(function (b) {
+      b.addEventListener("click", function () { showPlan(Number(b.dataset.id)); });
+    });
+  }
+  function fillDaySelect(sel, value) {
+    var h = "";
+    for (var i = 0; i < DAYS; i++) h += '<option value="' + i + '"' + (i === value ? " selected" : "") + ">" + dayName(i) + "</option>";
+    sel.innerHTML = h;
+  }
+  function editPlan(p) {
+    editingPlan = p || null;
+    $("planEditTitle").textContent = p ? "编辑行程" : "新建行程";
+    $("pe-title").value = p ? p.title : ""; $("pe-time").value = p ? p.time : "";
+    $("pe-place").value = p ? p.place : ""; $("pe-note").value = p ? p.note : "";
+    fillDaySelect($("pe-day"), p ? p.day : curDay);
+    openSheet("sh-plan-edit");
+  }
+  $("planSave").addEventListener("click", function () {
+    var title = $("pe-title").value.trim();
+    if (!title) { $("pe-title").focus(); $("pe-title").placeholder = "先写个标题"; return; }
+    var data = { day: Number($("pe-day").value), time: $("pe-time").value, title: title, place: $("pe-place").value.trim(), note: $("pe-note").value.trim() };
+    if (editingPlan) Object.assign(editingPlan, data);
+    else plans.push(Object.assign({ id: ++seq, status: "plan" }, data));
+    curDay = data.day;
+    while (stack.length) closeSheet();
+    showTab("plan"); renderDays(); renderPlans();
+  });
+  function showPlan(id) {
+    var p = plans.find(function (x) { return x.id === id; });
+    var linked = exps.filter(function (e) { return e.day === p.day; }).slice(0, 2);
+    var h = '<div class="group"><h3 style="font-size:18px">' + esc(p.title) + "</h3></div>" +
+      '<div class="kv">' + row("哪一天", dayName(p.day)) + row("时间", p.time || "待定") + row("地点", esc(p.place || "没填")) + row("状态", STATUS[p.status]) + "</div>";
+    if (p.note) h += '<div class="d-sec"><h3>备注</h3><div class="note">' + esc(p.note) + "</div></div>";
+    if (p.place) h += '<a class="btn ghost wide" href="https://www.google.com/maps/search/' + encodeURIComponent(p.place) + '" target="_blank" rel="noopener">打开地图导航</a>';
+    h += '<div class="d-sec"><h3>这一天的照片和费用</h3>' +
+      row("照片", photoCount[p.day] + " 张 ›") +
+      (linked.length ? linked.map(function (e) { return row(esc(e.name), yuan(e.cny)); }).join("") : row("费用", "还没有")) + "</div>";
+    h += '<div class="pills">' +
+      (p.status !== "done" ? '<button data-st="done">标成已完成</button>' : "") +
+      (p.status !== "plan" ? '<button data-st="plan">改回计划中</button>' : "") +
+      (p.status !== "cancel" ? '<button data-st="cancel">取消这项</button>' : "") +
+      '<button data-edit>编辑</button></div>';
+    $("planDetail").innerHTML = h;
+    $("planDetail").querySelectorAll("[data-st]").forEach(function (b) {
+      b.addEventListener("click", function () { p.status = b.dataset.st; renderPlans(); closeSheet(); showPlan(id); });
+    });
+    $("planDetail").querySelector("[data-edit]").addEventListener("click", function () { editPlan(p); });
+    if (!$("sh-plan-detail").classList.contains("open")) openSheet("sh-plan-detail");
+  }
+  document.querySelectorAll('[data-open="sh-plan-edit"]').forEach(function (b) { b.addEventListener("click", function () { editPlan(null); }); });
+  $("qPlan").addEventListener("click", function () { showTab("plan"); editPlan(null); });
+
+  // ---- 相册 ----
+  var PLACES = ["名古屋站", "长野站", "野泽温泉", "", "中部国际机场"];
+  function renderPhotos() {
+    var h = "";
+    for (var i = 0; i < DAYS; i++) {
+      if (!photoCount[i]) continue;
+      h += '<div class="group"><h3>' + dayName(i) + "<small>" + photoCount[i] + " 张" + (PLACES[i] ? " · " + PLACES[i] : "") + '</small></h3><div class="grid">';
+      for (var j = 0; j < photoCount[i]; j++) {
+        h += '<button class="thumb' + (j % 3 === 1 ? " t2" : "") + '" data-d="' + i + '" aria-label="' + dayName(i) + " 第 " + (j + 1) + ' 张">' + (j % 4 === 2 ? "jjm" : "") + "</button>";
+      }
+      h += "</div></div>";
+    }
+    $("photoList").innerHTML = h;
+    $("photoList").querySelectorAll(".thumb").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var d = Number(b.dataset.d);
+        $("photoTitle").textContent = dayName(d);
+        $("photoPlace").textContent = PLACES[d] || "没填地点";
+        openSheet("sh-photo");
+      });
+    });
+  }
+  $("upBtn").addEventListener("click", function () { $("upHint").hidden = !$("upHint").hidden; });
+
+  // ---- 账本 ----
+  var CATS = ["餐饮", "交通", "住宿", "门票", "购物", "其他"];
+  var SPLIT = { half: "平分", me: "只算我", them: "只算 jjm", custom: "自定义" };
+  function who(p) { return p === "me" ? ME : THEM; }
+  function renderAcc() {
+    var total = exps.reduce(function (s, e) { return s + e.cny; }, 0);
+    $("accTotal").textContent = yuan(total);
+    var b = balance();
+    $("accBal").innerHTML = Math.abs(b) < 0.01 ? "已结清" : b > 0 ? "jjm 应付你 <b>" + yuan(b) + "</b>" : "你应付 jjm <b>" + yuan(-b) + "</b>";
+    var h = "";
+    for (var i = DAYS - 1; i >= 0; i--) {
+      var items = exps.filter(function (e) { return e.day === i; }).map(function (e) {
+        return '<button class="exp" data-id="' + e.id + '"><span class="cat">' + e.cat + "</span>" +
+          "<span><b>" + esc(e.name) + "</b><small>" + who(e.payer) + "付 · " + (e.split === "custom" ? "我 " + yuan(e.meShare) + " / jjm " + yuan(e.themShare) : SPLIT[e.split]) + "</small></span>" +
+          '<span class="amt">' + yuan(e.cny) + (e.cur === "JPY" ? "<small>" + orig(e) + "</small>" : "") + "</span></button>";
+      }).concat(repays.filter(function (r) { return r.day === i; }).map(function (r) {
+        return '<button class="exp repay" data-rid="' + r.id + '"><span class="cat">还款</span><span><b>' + who(r.from) + " 还给 " + who(r.from === "me" ? "them" : "me") +
+          "</b><small>点开可以撤销</small></span><span class=\"amt\">" + yuan(r.amt) + "</span></button>";
+      }));
+      if (items.length) h += '<div class="group"><h3>' + dayName(i) + "</h3>" + items.join("") + "</div>";
+    }
+    $("expList").innerHTML = h || '<div class="empty-day">还没有记账<br>点右上角 + 记一笔</div>';
+    $("expList").querySelectorAll("[data-id]").forEach(function (x) { x.addEventListener("click", function () { showExp(Number(x.dataset.id)); }); });
+    $("expList").querySelectorAll("[data-rid]").forEach(function (x) { x.addEventListener("click", function () { showRepay(Number(x.dataset.rid)); }); });
+  }
+
+  // 记一笔
+  var form = { cat: "餐饮", payer: "me", split: "half" };
+  function pills(el, opts, key) {
+    el.innerHTML = opts.map(function (o) { return '<button data-v="' + o[0] + '" aria-pressed="' + (form[key] === o[0]) + '">' + o[1] + "</button>"; }).join("");
+    el.querySelectorAll("button").forEach(function (b) {
+      b.addEventListener("click", function () { form[key] = b.dataset.v; pills(el, opts, key); updatePreview(); });
+    });
+  }
+  function readForm() {
+    var amt = parseFloat($("ee-amt").value) || 0, cur = $("ee-cur").value;
+    var e = { cur: cur, amt: amt, payer: form.payer, split: form.split };
+    if (form.split === "custom") {
+      e.cny = toCny(cur, amt);
+      e.meShare = parseFloat($("ee-me").value) || 0;
+      e.themShare = Math.round((e.cny - e.meShare) * 100) / 100;
+      return e;
+    }
+    return shareOf(e);
+  }
+  function updatePreview() {
+    var e = readForm();
+    $("ee-custom").hidden = form.split !== "custom";
+    if (form.split === "custom") $("ee-them").value = e.amt ? e.themShare : "";
+    $("ee-conv").textContent = e.cur === "JPY" ? (e.amt ? orig(e) + " ≈ " + yuan(e.cny) + "，" : "") + "按 1 日元 ≈ 0.048 元 换算" : "";
+    if (!e.amt) { $("ee-preview").textContent = "填好金额后，这里显示两人各承担多少。"; return; }
+    var bad = form.split === "custom" && (e.meShare < 0 || e.meShare > e.cny);
+    $("ee-preview").innerHTML = bad ? "我承担的部分不能超过总额 " + yuan(e.cny) :
+      who(e.payer) + "先付了 " + yuan(e.cny) + "<br>我承担 " + yuan(e.meShare) + "，jjm 承担 " + yuan(e.themShare);
+  }
+  function newExp() {
+    form = { cat: "餐饮", payer: "me", split: "half" };
+    $("ee-amt").value = ""; $("ee-name").value = ""; $("ee-me").value = ""; $("ee-cur").value = "JPY";
+    fillDaySelect($("ee-day"), curDay);
+    pills($("ee-cat"), CATS.map(function (c) { return [c, c]; }), "cat");
+    pills($("ee-payer"), [["me", "我"], ["them", "jjm"]], "payer");
+    pills($("ee-split"), Object.keys(SPLIT).map(function (k) { return [k, SPLIT[k]]; }), "split");
+    updatePreview();
+    openSheet("sh-exp-edit");
+  }
+  ["ee-amt", "ee-me", "ee-cur"].forEach(function (id) { $(id).addEventListener("input", updatePreview); });
+  $("expSave").addEventListener("click", function () {
+    var e = readForm();
+    if (!e.amt) { $("ee-amt").focus(); return; }
+    if (form.split === "custom" && (e.meShare < 0 || e.meShare > e.cny)) { $("ee-me").focus(); return; }
+    e.id = ++seq; e.day = Number($("ee-day").value); e.cat = form.cat;
+    e.name = $("ee-name").value.trim() || form.cat;
+    exps.push(e);
+    while (stack.length) closeSheet();
+    showTab("acc"); renderAcc();
+  });
+  document.querySelectorAll('[data-open="sh-exp-edit"]').forEach(function (b) { b.addEventListener("click", newExp); });
+  $("qExp").addEventListener("click", function () { showTab("acc"); newExp(); });
+
+  function showExp(id) {
+    var e = exps.find(function (x) { return x.id === id; });
+    $("expDetail").innerHTML = '<div class="group"><h3 style="font-size:18px">' + esc(e.name) + "</h3></div>" +
+      '<div class="kv">' + row("金额", yuan(e.cny) + (e.cur === "JPY" ? "（" + orig(e) + "）" : "")) + row("类别", e.cat) + row("哪一天", dayName(e.day)) +
+      row("谁付的", who(e.payer)) + row("怎么分", e.split === "custom" ? "自定义" : SPLIT[e.split]) +
+      row("我承担", yuan(e.meShare)) + row("jjm 承担", yuan(e.themShare)) + "</div>" +
+      '<p class="conv">修改和作废都会留下记录，另一个人能看到是谁改的。</p>' +
+      '<button class="btn ghost wide danger-t" id="expVoid">作废这笔</button>';
+    $("expVoid").addEventListener("click", function () {
+      exps = exps.filter(function (x) { return x.id !== id; });
+      closeSheet(); renderAcc();
+    });
+    openSheet("sh-exp-detail");
+  }
+
+  // 记还款：默认是欠钱的一方还给对方
+  var repayFrom = "them";
+  document.querySelectorAll('[data-open="sh-repay"]').forEach(function (b) {
+    b.addEventListener("click", function () {
+      var bal = balance();
+      repayFrom = bal >= 0 ? "them" : "me";
+      $("rp-who").textContent = Math.abs(bal) < 0.01 ? "现在已经结清，不需要还款。" :
+        who(repayFrom) + " 还给 " + who(repayFrom === "me" ? "them" : "me") + "，现在还差 " + yuan(Math.abs(bal));
+      $("rp-amt").value = Math.abs(bal) < 0.01 ? "" : Math.abs(bal);
+      openSheet("sh-repay");
+    });
+  });
+  $("repaySave").addEventListener("click", function () {
+    var amt = parseFloat($("rp-amt").value) || 0;
+    if (amt <= 0) { $("rp-amt").focus(); return; }
+    repays.push({ id: ++seq, from: repayFrom, amt: amt, day: DAYS - 1 });
+    closeSheet(); renderAcc();
+  });
+  function showRepay(id) {
+    var r = repays.find(function (x) { return x.id === id; });
+    $("expDetail").innerHTML = '<div class="group"><h3 style="font-size:18px">' + who(r.from) + " 还给 " + who(r.from === "me" ? "them" : "me") + "</h3></div>" +
+      '<div class="kv">' + row("金额", yuan(r.amt)) + row("哪一天", dayName(r.day)) + "</div>" +
+      '<button class="btn ghost wide danger-t" id="repayUndo">撤销这次还款</button>';
+    $("repayUndo").addEventListener("click", function () {
+      repays = repays.filter(function (x) { return x.id !== id; });
+      closeSheet(); renderAcc();
+    });
+    openSheet("sh-exp-detail");
+  }
+
+  // ---- 出发日期开关（右侧说明里）----
+  function renderAll() { renderDays(); renderPlans(); renderPhotos(); renderAcc(); }
+  document.querySelectorAll("#dateSeg button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      dateSet = b.dataset.d === "set";
+      document.querySelectorAll("#dateSeg button").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+      $("dateVal").textContent = dateSet ? "2027-01-16 → 01-20 ›" : "还没设 ›";
+      renderAll();
+    });
+  });
+  $("dateVal").textContent = "还没设 ›";
+  renderAll();
+})();
+</script>
