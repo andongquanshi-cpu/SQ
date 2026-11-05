@@ -21,6 +21,12 @@ const MIME: Record<string, string> = {
 function serveStatic(urlPath: string, res: http.ServerResponse): void {
   const rel = path.normalize(decodeURIComponent(urlPath)).replace(/^([/\\])+/, '');
   let file = path.join(DIST, rel);
+  // 前端用它判断有没有新版本（src/useUpdateCheck.ts）。找不到时返回 404，不能退回首页，否则前端会读到一份 HTML。
+  if (rel === 'version.json' && !fs.existsSync(file)) {
+    res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+    res.end('not found');
+    return;
+  }
   if (!file.startsWith(DIST) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
     file = path.join(DIST, 'index.html'); // 单页应用：未知路径都回到首页
   }
@@ -33,7 +39,7 @@ function serveStatic(urlPath: string, res: http.ServerResponse): void {
   const hashed = file.includes(`${path.sep}assets${path.sep}`);
   res.writeHead(200, {
     'content-type': MIME[ext] ?? 'application/octet-stream',
-    'cache-control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache',
+    'cache-control': hashed ? 'public, max-age=31536000, immutable' : rel === 'version.json' ? 'no-store' : 'no-cache',
   });
   fs.createReadStream(file).pipe(res);
 }

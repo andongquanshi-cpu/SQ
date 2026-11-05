@@ -46,6 +46,14 @@ textarea { resize: vertical; }
 }
 .link.danger { color: var(--danger); }
 
+/* 有新版本的提示：盖在所有内容上面，包括照片详情页 */
+.update-banner {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 10;
+  font: inherit; font-size: 0.9rem; border: 0; cursor: pointer;
+  padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+  background: var(--accent); color: #fff; text-align: center;
+}
+
 /* 登录 */
 .login { max-width: 420px; margin: 0 auto; padding: 48px 16px; display: grid; gap: 14px; }
 .login label { display: grid; gap: 6px; font-size: 0.9rem; }
