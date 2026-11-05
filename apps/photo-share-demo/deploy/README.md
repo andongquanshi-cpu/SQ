@@ -69,10 +69,19 @@ powershell -ExecutionPolicy Bypass -File deploy\upload.ps1 -Server ubuntu@服务
 | 看服务状态和邀请码 | `sudo systemctl status photo-share` |
 | 看最近的日志 | `sudo journalctl -u photo-share -n 100` |
 | 重启服务 | `sudo systemctl restart photo-share` |
-| 备份照片和数据库到当前目录 | `sudo tar -czf ~/trip-backup-$(date +%F).tgz -C /var/lib photo-share` |
+| 备份照片和数据库到当前目录 | `sudo systemctl stop photo-share && sudo tar -czf ~/trip-backup-$(date +%F).tgz -C /var/lib photo-share; sudo systemctl start photo-share` |
+| 只备份数据库（不用停服务） | `cd /opt/photo-share/app && sudo -u trip DATA_DIR=/var/lib/photo-share node server/backup.ts` |
 | 回退到上一版代码 | `cd /opt/photo-share && sudo mv app app.bad && sudo mv app.old app && sudo systemctl restart photo-share` |
 
 备份文件可以在你的电脑上用 `scp ubuntu@服务器IP:~/trip-backup-日期.tgz .` 下载下来。服务器硬盘坏了或者误删，照片只能靠这个找回，旅行期间建议隔几天下载一次。
+
+打包整个目录前要先停服务：数据库正在写的内容可能还在 `trip.db-wal` 里，运行中直接打包，拿到的副本可能不完整。只备份数据库的那条命令会生成 `/var/lib/photo-share/backups/trip-时间.db`，用的是数据库自己的备份方式，不用停服务。
+
+**看服务器上的数据**：先在服务器上运行上面"只备份数据库"那条命令，再在你的电脑上用 `scp ubuntu@服务器IP:/var/lib/photo-share/backups/trip-时间.db .` 下载，用 VS Code 的 SQLite Viewer 打开。不要直接打开或修改服务器上正在用的 `trip.db`。
+
+**从 db.json 升级到 SQLite**：新代码第一次启动时，会把 `/var/lib/photo-share/db.json` 导入新建的 `trip.db`。`db.json` 留在原处不动，新代码之后不会再读它。升级前先用上面第一条命令做一次完整备份。
+
+**升级后回退要注意**：用"回退到上一版代码"退回 JSON 版本时，旧代码读的是升级那一刻的 `db.json`。升级之后新加的照片、备注和标签，旧版本里看不到（照片文件还在硬盘上）。回退期间新加的内容，再升级回新版本时也不会带过去。所以升级后出问题，最好先把日志发给我修新版本，尽量不要回退。
 
 ## 打不开的时候
 

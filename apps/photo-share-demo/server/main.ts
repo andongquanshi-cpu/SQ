@@ -3,9 +3,9 @@ import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { db, onChange, DATA_DIR } from './store.ts';
+import { room, onChange, DATA_DIR } from './store.ts';
 import { HttpError, sendJson, readBody, readJson } from './http.ts';
-import { joinOrLogin, logout, requireMember, SESSION_COOKIE } from './auth.ts';
+import { joinOrLogin, logout, requireMember, memberCount, SESSION_COOKIE } from './auth.ts';
 import * as photos from './photos.ts';
 
 const PORT = Number(process.env.PORT ?? 8787);
@@ -48,7 +48,7 @@ function setSessionCookie(req: http.IncomingMessage, res: http.ServerResponse, t
 function openEvents(req: http.IncomingMessage, res: http.ServerResponse): void {
   requireMember(req);
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
-  res.write(`data: ${db.version}\n\n`);
+  res.write(`data: ${room().version}\n\n`);
   const off = onChange((v) => res.write(`data: ${v}\n\n`));
   const ping = setInterval(() => res.write(': ping\n\n'), 25_000);
   req.on('close', () => { off(); clearInterval(ping); });
@@ -64,9 +64,9 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
 
   switch (key) {
     case 'POST /login': {
-      const { token, member } = joinOrLogin(await readJson<Body>(req));
+      const { token, user } = joinOrLogin(await readJson<Body>(req));
       setSessionCookie(req, res, token, 60 * 60 * 24 * 180);
-      return sendJson(res, 200, photos.snapshot(member));
+      return sendJson(res, 200, photos.snapshot(user));
     }
     case 'POST /logout':
       logout(req);
@@ -84,7 +84,7 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     }
     case 'GET /photos/:id': {
       requireMember(req);
-      const file = photos.photoFilePath(pid);
+      const file = photos.requireReadablePhoto(pid);
       if (!fs.existsSync(file)) throw new HttpError(404, 'not_found', '照片不存在');
       res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=31536000, immutable' });
       fs.createReadStream(file).pipe(res);
@@ -137,7 +137,8 @@ const server = http.createServer(async (req, res) => {
 const HOST = process.env.HOST;
 
 server.listen({ port: PORT, host: HOST }, () => {
-  console.log(`旅行本「${db.trip.name}」已启动`);
+  const r = room();
+  console.log(`房间「${r.name}」已启动`);
   console.log(`本机: http://localhost:${PORT}`);
   if (!HOST || HOST === '0.0.0.0') {
     const lan = Object.values(os.networkInterfaces()).flat()
@@ -145,5 +146,5 @@ server.listen({ port: PORT, host: HOST }, () => {
     for (const u of lan) console.log(`局域网: ${u}`);
   }
   console.log(`数据目录: ${DATA_DIR}`);
-  console.log(`邀请码: ${db.trip.inviteCode}（成员 ${db.members.length}/2）`);
+  console.log(`邀请码: ${r.inviteCode}（成员 ${memberCount()}/2）`);
 });

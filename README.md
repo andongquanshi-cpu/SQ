@@ -35,7 +35,10 @@ npm start       # 启动服务，默认端口 8787
 
 - 终端会打印本机地址、局域网地址和邀请码。电脑打开 `http://localhost:8787`，同一 Wi-Fi 下的手机打开局域网地址。
 - 第一次进入：填昵称，自己设 4–8 位数字 PIN，再填邀请码。以后只填昵称和 PIN。一个旅行本最多两人。
-- 数据保存在 `apps/photo-share-demo/data/`：`db.json` 存成员、备注、地点和标签，`photos/` 存照片。这个目录不进 git，删掉它就是清空旅行本，邀请码也会重新生成。
+- 数据保存在 `apps/photo-share-demo/data/`：`trip.db` 是 SQLite 数据库，存账号、房间、照片信息、备注、地点和标签；`photos/` 存照片文件。这个目录不进 git，删掉它就是清空房间，邀请码也会重新生成。
+- 查看数据库：在 VS Code 里装 **SQLite Viewer** 插件，然后在左侧文件列表点开 `data/trip.db`。旁边的 `trip.db-wal`、`trip.db-shm` 是数据库运行时的临时文件，不要单独删。
+- 备份数据库：`npm run backup`，会在 `data/backups/` 里生成一份带时间的副本。服务运行时也可以用。
+- 以前的 `db.json`：新版本第一次启动时会自动导入数据库。文件留在原处，之后不会再读它，确认新版本没问题后可以删掉。
 - 开发时可以分开运行：`npm run server` 启动后端，`npm run dev` 启动 Vite（端口 5173，`/api` 转发到 8787）。
 - 部署到云服务器的步骤见 [deploy/README.md](apps/photo-share-demo/deploy/README.md)。
 
