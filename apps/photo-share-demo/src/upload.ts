@@ -3,11 +3,11 @@ import type { Photo } from '../shared/types.ts';
 
 /** 用 XHR 上传，是为了拿到上传进度；fetch 在 iPhone Safari 上没有上传进度。 */
 export function uploadPhoto(
-  id: string, blob: Blob, width: number, height: number, onProgress: (ratio: number) => void,
+  id: string, blob: Blob, width: number, height: number, takenAt: string | null, onProgress: (ratio: number) => void,
 ): Promise<Photo> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('PUT', `/api/photos/${id}?w=${width}&h=${height}`);
+    xhr.open('PUT', `/api/photos/${id}?w=${width}&h=${height}${takenAt ? `&t=${encodeURIComponent(takenAt)}` : ''}`);
     xhr.setRequestHeader('content-type', 'image/jpeg');
     xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
     xhr.onload = () => {

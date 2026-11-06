@@ -4,9 +4,9 @@ import crypto from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import { one, run, commit, randomId, now, room, ROOM_ID } from './store.ts';
 import { HttpError, getCookie } from './http.ts';
+import { MAX_MEMBERS } from './room.ts';
 
 export const SESSION_COOKIE = 'sid';
-const MAX_MEMBERS = 2;
 
 /** 已登录的用户。只在服务端使用，不含 PIN。 */
 export interface CurrentUser { id: string; name: string; joinedAt: string }
@@ -90,6 +90,25 @@ export function joinOrLogin(input: { name?: unknown; pin?: unknown; inviteCode?:
     return id;
   });
   return { token: createSession(userId), user: currentUser(userId)! };
+}
+
+/** 改 PIN：要先输对现在的 PIN，连续输错 5 次同样锁 5 分钟。已经登录的设备都不会被退出。 */
+export function changePin(me: CurrentUser, input: { currentPin?: unknown; newPin?: unknown }): void {
+  const current = typeof input.currentPin === 'string' ? input.currentPin : '';
+  const next = typeof input.newPin === 'string' ? input.newPin : '';
+  if (!/^\d{4,8}$/.test(next)) throw new HttpError(400, 'bad_request', '新 PIN 是 4–8 位数字');
+  const lock = failures.get(me.name);
+  if (lock && lock.until > Date.now()) throw new HttpError(429, 'forbidden', '错误次数太多，5 分钟后再试');
+  const user = one<UserRow>('SELECT id, name, pin_salt AS pinSalt, pin_hash AS pinHash FROM users WHERE id = ?', me.id)!;
+  if (!pinMatches(user, current)) {
+    const count = (lock?.count ?? 0) + 1;
+    failures.set(me.name, { count, until: count >= 5 ? Date.now() + 5 * 60_000 : 0 });
+    // 用 403 不用 401：前端收到 401 会当作登录失效，把人踢回登录页。
+    throw new HttpError(403, 'forbidden', '现在的 PIN 不对');
+  }
+  failures.delete(me.name);
+  const salt = randomId(16);
+  run('UPDATE users SET pin_salt = ?, pin_hash = ? WHERE id = ?', salt, hashPin(next, salt), me.id);
 }
 
 /** 登录会话不算共享内容变化，不改房间版本号，也不通知客户端。 */

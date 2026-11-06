@@ -65,4 +65,73 @@ export const MIGRATIONS: string[] = [
     PRIMARY KEY (photo_id, text)  -- 同一张照片的相同标签只存一次
   ) STRICT;
   `,
+  // 第 2 步（2026-11-05）：房间设置、照片拍摄时间、行程、账本、还款。
+  `
+  ALTER TABLE rooms ADD COLUMN destination TEXT NOT NULL DEFAULT '';
+  ALTER TABLE rooms ADD COLUMN start_date TEXT;  -- 'YYYY-MM-DD'，没定时是 NULL
+  ALTER TABLE rooms ADD COLUMN day_count INTEGER NOT NULL DEFAULT 5 CHECK (day_count BETWEEN 1 AND 60);
+  ALTER TABLE rooms ADD COLUMN jpy_rate_micro INTEGER NOT NULL DEFAULT 48000;  -- 1 日元 = 0.048 元
+  ALTER TABLE rooms ADD COLUMN settings_version INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE photos ADD COLUMN taken_at TEXT;  -- 拍摄时间，手机当地时间 'YYYY-MM-DDTHH:MM:SS'
+
+  CREATE TABLE plan_items (
+    id         TEXT PRIMARY KEY,
+    room_id    TEXT NOT NULL REFERENCES rooms(id),
+    day        INTEGER NOT NULL CHECK (day >= 0),  -- 0 表示出发前
+    time       TEXT NOT NULL DEFAULT '',  -- 'HH:MM'，空字符串表示待定
+    title      TEXT NOT NULL,
+    place      TEXT NOT NULL DEFAULT '',
+    note       TEXT NOT NULL DEFAULT '',
+    status     TEXT NOT NULL DEFAULT 'plan' CHECK (status IN ('plan', 'done', 'cancel')),
+    version    INTEGER NOT NULL DEFAULT 1,
+    created_by TEXT NOT NULL REFERENCES users(id),
+    updated_by TEXT NOT NULL REFERENCES users(id),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    deleted    INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1))
+  ) STRICT;
+  CREATE INDEX plan_items_by_room ON plan_items(room_id, day);
+
+  -- 金额是整数：人民币存分，日元存元。cny_fen 是换算后的人民币分，expense_shares 的合计等于它。
+  CREATE TABLE expenses (
+    id         TEXT PRIMARY KEY,
+    room_id    TEXT NOT NULL REFERENCES rooms(id),
+    day        INTEGER NOT NULL CHECK (day >= 0),  -- 0 表示出发前
+    name       TEXT NOT NULL,
+    category   TEXT NOT NULL,
+    currency   TEXT NOT NULL CHECK (currency IN ('CNY', 'JPY')),
+    amount     INTEGER NOT NULL CHECK (amount > 0),
+    rate_micro INTEGER NOT NULL CHECK (rate_micro > 0),  -- 1 日元 = rate_micro / 1000000 元；人民币费用是 1000000
+    cny_fen    INTEGER NOT NULL CHECK (cny_fen > 0),
+    payer_id   TEXT NOT NULL REFERENCES users(id),
+    split_mode TEXT NOT NULL CHECK (split_mode IN ('equal', 'one', 'custom')),
+    version    INTEGER NOT NULL DEFAULT 1,
+    created_by TEXT NOT NULL REFERENCES users(id),
+    updated_by TEXT NOT NULL REFERENCES users(id),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    deleted    INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1))  -- 1 表示已作废
+  ) STRICT;
+  CREATE INDEX expenses_by_room ON expenses(room_id);
+
+  CREATE TABLE expense_shares (
+    expense_id TEXT NOT NULL REFERENCES expenses(id),
+    user_id    TEXT NOT NULL REFERENCES users(id),
+    fen        INTEGER NOT NULL CHECK (fen >= 0),
+    PRIMARY KEY (expense_id, user_id)
+  ) STRICT;
+
+  CREATE TABLE repayments (
+    id         TEXT PRIMARY KEY,
+    room_id    TEXT NOT NULL REFERENCES rooms(id),
+    from_id    TEXT NOT NULL REFERENCES users(id),
+    to_id      TEXT NOT NULL REFERENCES users(id),
+    amount_fen INTEGER NOT NULL CHECK (amount_fen > 0),
+    created_by TEXT NOT NULL REFERENCES users(id),
+    created_at TEXT NOT NULL,
+    deleted    INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1)),  -- 1 表示已撤销
+    CHECK (from_id <> to_id)
+  ) STRICT;
+  CREATE INDEX repayments_by_room ON repayments(room_id);
+  `,
 ];

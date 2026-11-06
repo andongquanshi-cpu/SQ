@@ -1,4 +1,6 @@
-import type { ApiError, Note, Photo, TripSnapshot } from '../shared/types.ts';
+import type {
+  ApiError, Expense, ExpenseInput, Note, Photo, PlanInput, PlanItem, Repayment, RoomSettingsInput, TripInfo, TripSnapshot,
+} from '../shared/types.ts';
 
 export class ApiFailure extends Error {
   status: number;
@@ -38,16 +40,33 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return data as T;
 }
 
+type Ok = { ok: true };
+
 export const api = {
   login: (name: string, pin: string, inviteCode: string) =>
     call<TripSnapshot>('POST', '/login', { name, pin, inviteCode: inviteCode || undefined }),
-  logout: () => call<{ ok: true }>('POST', '/logout'),
+  logout: () => call<Ok>('POST', '/logout'),
   snapshot: () => call<TripSnapshot>('GET', '/snapshot'),
-  deletePhoto: (id: string) => call<{ ok: true }>('DELETE', `/photos/${id}`),
+  changePin: (currentPin: string, newPin: string) => call<Ok>('POST', '/me/pin', { currentPin, newPin }),
+  updateRoom: (input: RoomSettingsInput, baseVersion: number) => call<TripInfo>('PUT', '/room', { ...input, baseVersion }),
+
+  deletePhoto: (id: string) => call<Ok>('DELETE', `/photos/${id}`),
   addNote: (photoId: string, id: string, text: string) => call<Note>('POST', `/photos/${photoId}/notes`, { id, text }),
-  deleteNote: (id: string) => call<{ ok: true }>('DELETE', `/notes/${id}`),
+  deleteNote: (id: string) => call<Ok>('DELETE', `/notes/${id}`),
   setLocation: (photoId: string, location: string, baseVersion: number) =>
     call<Photo>('POST', `/photos/${photoId}/location`, { location, baseVersion }),
   addTag: (photoId: string, text: string) => call<Photo>('POST', `/photos/${photoId}/tags`, { text }),
   removeTag: (photoId: string, text: string) => call<Photo>('POST', `/photos/${photoId}/tags/remove`, { text }),
+
+  createPlan: (id: string, input: PlanInput) => call<PlanItem>('POST', '/plans', { id, ...input }),
+  updatePlan: (id: string, input: PlanInput, baseVersion: number) => call<PlanItem>('PUT', `/plans/${id}`, { ...input, baseVersion }),
+  deletePlan: (id: string) => call<Ok>('DELETE', `/plans/${id}`),
+
+  createExpense: (id: string, input: ExpenseInput) => call<Expense>('POST', '/expenses', { id, ...input }),
+  updateExpense: (id: string, input: ExpenseInput, baseVersion: number) =>
+    call<Expense>('PUT', `/expenses/${id}`, { ...input, baseVersion }),
+  voidExpense: (id: string) => call<Ok>('DELETE', `/expenses/${id}`),
+  createRepayment: (id: string, fromId: string, toId: string, amountFen: number) =>
+    call<Repayment>('POST', '/repayments', { id, fromId, toId, amountFen }),
+  undoRepayment: (id: string) => call<Ok>('DELETE', `/repayments/${id}`),
 };

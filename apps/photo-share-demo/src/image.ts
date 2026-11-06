@@ -10,6 +10,7 @@ export interface PreparedImage {
   width: number;
   height: number;
   previewUrl: string;
+  takenAt: string | null;
 }
 
 function loadImage(file: File): Promise<HTMLImageElement> {
@@ -25,7 +26,7 @@ function loadImage(file: File): Promise<HTMLImageElement> {
   });
 }
 
-export async function prepareImage(file: File): Promise<PreparedImage> {
+export async function prepareImage(file: File, takenAt: string | null): Promise<PreparedImage> {
   const img = await loadImage(file);
   const scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
   const width = Math.round(img.naturalWidth * scale);
@@ -40,5 +41,5 @@ export async function prepareImage(file: File): Promise<PreparedImage> {
 
   const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', QUALITY));
   if (!blob) throw new Error('图片转换失败');
-  return { blob, width, height, previewUrl: URL.createObjectURL(blob) };
+  return { blob, width, height, previewUrl: URL.createObjectURL(blob), takenAt };
 }

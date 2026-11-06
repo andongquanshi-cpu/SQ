@@ -5,8 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { room, onChange, DATA_DIR } from './store.ts';
 import { HttpError, sendJson, readBody, readJson } from './http.ts';
-import { joinOrLogin, logout, requireMember, memberCount, SESSION_COOKIE } from './auth.ts';
+import { joinOrLogin, logout, requireMember, changePin, memberCount, SESSION_COOKIE } from './auth.ts';
+import { updateRoom } from './room.ts';
 import * as photos from './photos.ts';
+import * as plans from './plans.ts';
+import * as money from './expenses.ts';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const DIST = path.resolve(import.meta.dirname, '..', 'dist');
@@ -62,10 +65,14 @@ function openEvents(req: http.IncomingMessage, res: http.ServerResponse): void {
 
 type Body = Record<string, unknown>;
 
+/** 这些路径的第二段是 ID，例如 /api/plans/abc123 对应 "PUT /plans/:id"。 */
+const WITH_ID = new Set(['photos', 'notes', 'plans', 'expenses', 'repayments']);
+const OK = { ok: true };
+
 async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, url: URL): Promise<void> {
   const method = req.method ?? 'GET';
   const parts = url.pathname.split('/').filter(Boolean).slice(1); // 去掉 "api"
-  const key = `${method} /${parts.map((p, i) => (i === 1 && parts[0] === 'photos' ? ':id' : p)).join('/')}`;
+  const key = `${method} /${parts.map((p, i) => (i === 1 && WITH_ID.has(parts[0]) ? ':id' : p)).join('/')}`;
   const pid = parts[1] ?? '';
 
   switch (key) {
@@ -82,11 +89,17 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
       return sendJson(res, 200, photos.snapshot(requireMember(req)));
     case 'GET /events':
       return openEvents(req, res);
+    case 'POST /me/pin':
+      changePin(requireMember(req), await readJson<Body>(req));
+      return sendJson(res, 200, OK);
+    case 'PUT /room':
+      requireMember(req);
+      return sendJson(res, 200, updateRoom(await readJson<Body>(req)));
     case 'PUT /photos/:id': {
       const me = requireMember(req);
       const body = await readBody(req, MAX_PHOTO_BYTES);
       const w = Number(url.searchParams.get('w')), h = Number(url.searchParams.get('h'));
-      return sendJson(res, 200, photos.savePhoto(me, pid, body, w, h));
+      return sendJson(res, 200, photos.savePhoto(me, pid, body, w, h, url.searchParams.get('t')));
     }
     case 'GET /photos/:id': {
       requireMember(req);
@@ -116,10 +129,33 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
       const b = await readJson<Body>(req);
       return sendJson(res, 200, photos.removeTag(pid, b.text));
     }
-  }
-  if (method === 'DELETE' && parts[0] === 'notes' && parts[1]) {
-    photos.deleteNote(requireMember(req), parts[1]);
-    return sendJson(res, 200, { ok: true });
+    case 'DELETE /notes/:id':
+      photos.deleteNote(requireMember(req), pid);
+      return sendJson(res, 200, OK);
+
+    // 行程
+    case 'POST /plans':
+      return sendJson(res, 200, plans.createPlan(requireMember(req), await readJson(req)));
+    case 'PUT /plans/:id':
+      return sendJson(res, 200, plans.updatePlan(requireMember(req), pid, await readJson(req)));
+    case 'DELETE /plans/:id':
+      plans.deletePlan(requireMember(req), pid);
+      return sendJson(res, 200, OK);
+
+    // 账本
+    case 'POST /expenses':
+      return sendJson(res, 200, money.createExpense(requireMember(req), await readJson(req)));
+    case 'PUT /expenses/:id':
+      return sendJson(res, 200, money.updateExpense(requireMember(req), pid, await readJson(req)));
+    case 'DELETE /expenses/:id':
+      money.voidExpense(requireMember(req), pid);
+      return sendJson(res, 200, OK);
+    case 'POST /repayments':
+      return sendJson(res, 200, money.createRepayment(requireMember(req), await readJson(req)));
+    case 'DELETE /repayments/:id':
+      requireMember(req);
+      money.undoRepayment(pid);
+      return sendJson(res, 200, OK);
   }
   throw new HttpError(404, 'not_found', '接口不存在');
 }

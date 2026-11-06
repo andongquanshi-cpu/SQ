@@ -4,18 +4,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { one, all, run, commit, now, room, ROOM_ID, PHOTO_DIR } from './store.ts';
 import { HttpError } from './http.ts';
+import { checkId } from './input.ts';
+import { tripInfo, listMembers } from './room.ts';
+import { listPlans } from './plans.ts';
+import { listExpenses, listRepayments } from './expenses.ts';
+import { computeLedger } from '../shared/money.ts';
 import type { CurrentUser } from './auth.ts';
-import type { Member, Note, Photo, Tag, TripSnapshot } from '../shared/types.ts';
+import type { Note, Photo, Tag, TripSnapshot } from '../shared/types.ts';
 
-const ID_RE = /^[a-f0-9-]{16,40}$/;
-
-export function checkId(id: string): string {
-  if (!ID_RE.test(id)) throw new HttpError(400, 'bad_request', 'ID 格式不对');
-  return id;
-}
+export { checkId };
 
 // ---- 从数据库读出来，转成前端用的结构（shared/types.ts）----
-const PHOTO_COLS = `id, uploader_id AS uploaderId, created_at AS createdAt, width, height, location,
+const PHOTO_COLS = `id, uploader_id AS uploaderId, created_at AS createdAt, taken_at AS takenAt, width, height, location,
   location_version AS locationVersion, location_updated_by AS locationUpdatedBy, deleted`;
 type PhotoRow = Omit<Photo, 'tags' | 'deleted'> & { deleted: number };
 
@@ -48,10 +48,7 @@ function findPhoto(id: string): Photo {
 }
 
 export function snapshot(me: CurrentUser): TripSnapshot {
-  const r = room();
-  const members = all<Member>(`SELECT u.id, u.name, m.joined_at AS joinedAt
-    FROM room_members m JOIN users u ON u.id = m.user_id
-    WHERE m.room_id = ? ORDER BY m.joined_at`, ROOM_ID);
+  const members = listMembers();
 
   // 标签一次查出来再按照片分组，不必每张照片查一次。
   const tags = new Map<string, Tag[]>();
@@ -67,7 +64,13 @@ export function snapshot(me: CurrentUser): TripSnapshot {
   const notes = all<NoteRow>(`SELECT ${NOTE_COLS} FROM photo_notes n JOIN photos p ON p.id = n.photo_id
     WHERE p.room_id = ? AND n.deleted = 0 ORDER BY n.created_at`, ROOM_ID).map(toNote);
 
-  return { trip: { id: r.id, name: r.name }, me, members, photos, notes, version: r.version };
+  const expenses = listExpenses();
+  const repayments = listRepayments();
+  return {
+    trip: tripInfo(), me, members, photos, notes, plans: listPlans(), expenses, repayments,
+    ledger: computeLedger(expenses, repayments, members.map((m) => m.id)),
+    version: room().version,
+  };
 }
 
 export function photoFilePath(id: string): string {
@@ -81,8 +84,10 @@ export function requireReadablePhoto(id: string): string {
 }
 
 /** 客户端已经把照片（包括 iPhone 的 HEIC）转成方向正确的 JPEG，这里只校验并保存。 */
-export function savePhoto(me: CurrentUser, id: string, body: Buffer, width: number, height: number): Photo {
+export function savePhoto(me: CurrentUser, id: string, body: Buffer, width: number, height: number, takenAt: string | null): Photo {
   checkId(id);
+  // 拍摄时间是手机当地时间，前端从照片的 EXIF 里读；格式不对就当作没有。
+  const taken = takenAt && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(takenAt) ? takenAt : null;
   const existing = one<{ uploaderId: string; roomId: string }>('SELECT uploader_id AS uploaderId, room_id AS roomId FROM photos WHERE id = ?', id);
   if (existing) {
     if (existing.uploaderId !== me.id || existing.roomId !== ROOM_ID) throw new HttpError(409, 'conflict', 'ID 冲突');
@@ -97,8 +102,8 @@ export function savePhoto(me: CurrentUser, id: string, body: Buffer, width: numb
   fs.writeFileSync(`${file}.tmp`, body);
   fs.renameSync(`${file}.tmp`, file);
 
-  commit(() => run(`INSERT INTO photos (id, room_id, uploader_id, created_at, width, height)
-    VALUES (?, ?, ?, ?, ?, ?)`, id, ROOM_ID, me.id, now(), Math.round(width), Math.round(height)));
+  commit(() => run(`INSERT INTO photos (id, room_id, uploader_id, created_at, taken_at, width, height)
+    VALUES (?, ?, ?, ?, ?, ?, ?)`, id, ROOM_ID, me.id, now(), taken, Math.round(width), Math.round(height)));
   return anyPhoto(id)!;
 }
 

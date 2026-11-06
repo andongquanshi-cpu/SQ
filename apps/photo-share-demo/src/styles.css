@@ -80,7 +80,10 @@ textarea { resize: vertical; }
 .pending-info progress { width: 100%; }
 .pending-actions { display: grid; gap: 4px; justify-items: end; }
 
-.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 12px 3px 0; }
+.photo-group { margin-top: 20px; }
+.group-title { font-size: 1rem; padding: 0 16px 8px; margin: 0; display: flex; align-items: center; gap: 8px; }
+.group-sub { font-size: 0.8rem; font-weight: normal; color: var(--muted); }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 0 3px; }
 @media (min-width: 600px) { .grid { grid-template-columns: repeat(4, 1fr); } }
 .tile { position: relative; padding: 0; border: 0; aspect-ratio: 1; background: var(--line); cursor: pointer; overflow: hidden; }
 .tile img { width: 100%; height: 100%; object-fit: cover; }
@@ -109,3 +112,115 @@ textarea { resize: vertical; }
 .notes { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .notes li { border-bottom: 1px solid var(--line); padding-bottom: 8px; }
 .notes p { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* 页面和标签栏 */
+.page { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
+.tabs { display: flex; border-bottom: 1px solid var(--line); background: var(--bg); position: sticky; top: 0; z-index: 2; }
+.tabs button { flex: 1; padding: 12px 8px; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.tabs button.active { color: var(--accent); border-bottom: 2px solid var(--accent); }
+
+/* 日期条 */
+.day-tabs { display: flex; gap: 8px; padding: 12px 16px; overflow-x: auto; scrollbar-width: none; }
+.day-tabs::-webkit-scrollbar { display: none; }
+.day-tabs button { flex-shrink: 0; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); font: inherit; cursor: pointer; text-align: center; }
+.day-tabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.day-main { display: block; font-size: 0.9rem; }
+.day-sub { display: block; font-size: 0.75rem; margin-top: 2px; opacity: 0.8; }
+
+/* 行程卡片 */
+.plan-list { padding: 12px 16px; display: grid; gap: 10px; }
+.plan-card { display: flex; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); text-align: left; cursor: pointer; }
+.plan-card.status-done { opacity: 0.6; }
+.plan-card.status-cancel { opacity: 0.4; }
+.plan-time { flex-shrink: 0; width: 48px; font-size: 0.82rem; color: var(--muted); }
+.plan-main h3 { font-size: 1rem; margin: 0; }
+.plan-main p { margin-top: 4px; }
+
+/* 表单 */
+.field { display: grid; gap: 6px; margin-top: 16px; }
+.field > span { font-size: 0.9rem; font-weight: 500; }
+.field.req > span::after { content: ' *'; color: var(--danger); }
+.sheet-head { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 3; }
+.sheet-head h2 { flex: 1; text-align: center; }
+.sheet-action { min-width: 48px; text-align: right; }
+.sheet-body { padding: 16px; }
+
+/* Pills 单选按钮组 */
+.pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.pills button { padding: 6px 14px; border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: var(--text); font: inherit; cursor: pointer; }
+.pills button[aria-checked="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+/* 确认按钮 */
+.btn.wide { width: 100%; }
+.btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn.danger-line { background: var(--card); border-color: var(--danger); color: var(--danger); }
+.confirm-row { display: flex; gap: 8px; margin-top: 16px; }
+.confirm-row .btn { flex: 1; }
+
+/* 空状态 */
+.empty { padding: 64px 16px; text-align: center; }
+.empty-title { font-size: 1rem; margin-top: 16px; color: var(--muted); }
+
+/* 蛙蛙 */
+.frog { display: block; margin: 0 auto; }
+.frog-body { fill: #a8bdb5; stroke: #24302e; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.frog-line { fill: none; stroke: #24302e; stroke-width: 2.5; stroke-linecap: round; }
+.frog-ink { fill: #24302e; }
+.frog-blush { fill: #d9a6a0; opacity: 0.6; }
+
+/* 头像 */
+.av { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; background: var(--line); color: var(--text); font-size: 0.9rem; font-weight: 500; }
+.av.me { background: var(--accent); color: #fff; }
+.av.empty { background: var(--card); border: 2px dashed var(--line); color: var(--muted); }
+
+/* 账本总览 */
+.ledger-summary { margin: 16px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.summary-row { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.amount-main { font-size: 1.5rem; font-weight: 600; }
+.balance-row { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.balance-center { flex: 1; text-align: center; }
+.balance-owe { font-size: 0.95rem; color: var(--text); }
+
+/* 账目列表 */
+.expense-day { margin: 16px 16px 0; }
+.day-header { font-size: 0.9rem; margin: 0 0 8px; color: var(--muted); font-weight: 500; }
+.expense-card { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); text-align: left; cursor: pointer; width: 100%; }
+.expense-main { flex: 1; min-width: 0; }
+.expense-name { display: block; font-size: 1rem; }
+.expense-amount { font-size: 1.1rem; font-weight: 600; flex-shrink: 0; }
+
+/* 还款记录 */
+.repayment-section { margin: 24px 16px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.section-title { font-size: 0.9rem; margin: 0 0 12px; color: var(--muted); font-weight: 500; }
+.repayment-item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.repayment-item:last-child { border-bottom: 0; }
+
+/* 自定义分摊 */
+.custom-split { display: grid; gap: 12px; margin-top: 12px; }
+.split-row { display: flex; align-items: center; gap: 12px; }
+.split-row > span { flex-shrink: 0; font-size: 0.9rem; }
+.split-row input { flex: 1; }
+
+/* 还款弹层 */
+.repay-info { text-align: center; padding: 24px 0; }
+
+/* 首页 */
+.home { display: flex; flex-direction: column; align-items: center; padding: 48px 16px 32px; }
+.home-frog { margin-bottom: 24px; }
+.home-title { font-size: 1.5rem; margin: 0; }
+.home-actions { display: flex; gap: 16px; margin: 32px 0; }
+.home-btn { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 24px 32px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); cursor: pointer; min-width: 120px; }
+.home-btn-icon { font-size: 2rem; }
+.home-btn-label { font-size: 1rem; }
+.home-stats { display: flex; gap: 24px; margin-top: 32px; }
+.stat-item { display: flex; flex-direction: column; align-items: center; }
+.stat-num { font-size: 1.8rem; font-weight: 600; color: var(--accent); }
+.stat-label { font-size: 0.85rem; color: var(--muted); margin-top: 4px; }
+
+/* 个人和房间设置 */
+.profile-header { text-align: center; padding: 32px 0; }
+.settings-list { margin-top: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.settings-item { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border: 0; background: none; width: 100%; text-align: left; cursor: pointer; border-bottom: 1px solid var(--line); }
+.settings-item:last-child { border-bottom: 0; }
+.settings-item.link.danger { color: var(--danger); justify-content: center; }
+.member-item { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
