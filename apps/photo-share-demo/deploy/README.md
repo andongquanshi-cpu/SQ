@@ -44,13 +44,22 @@ exit
 
 ## 3. 上传代码并启动
 
+升级现有内测服务之前，先备份 `/var/lib/photo-share`，其中包括数据库、相册照片和账本附件。先在服务器上用 `sudo systemctl edit photo-share` 为内测服务添加配置：
+
+```ini
+[Service]
+EnvironmentFile=/etc/photo-share.env
+```
+
+用 `sudoedit /etc/photo-share.env` 写入 `BETA_ACCESS_CODE=你生成的内测码`，并用 `sudo chmod 600 /etc/photo-share.env` 限制文件权限。按内测范围分享这个码。现有账号可以照常登录，也可以由房主发房间码邀请新成员。
+
 回到你电脑的 PowerShell，还是在本目录下运行：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File deploy\upload.ps1 -Server ubuntu@服务器IP
 ```
 
-脚本会在本机构建前端，把代码打包传上去，替换旧版本，再重启服务。最后会打印服务日志，里面有一行 **邀请码**。
+脚本会在本机构建前端，把代码打包传上去，替换旧版本，再重启服务。最后会打印服务状态。房主可在未满员的旅行本设置中查看邀请码。
 
 以后改了代码，只需要重新运行这一条命令。上一版代码会留在服务器的 `/opt/photo-share/app.old`。
 
@@ -58,9 +67,9 @@ powershell -ExecutionPolicy Bypass -File deploy\upload.ps1 -Server ubuntu@服务
 
 ## 4. 验收
 
-1. 手机浏览器打开 `https://trip.你的域名`，两人分别用昵称、PIN 和邀请码加入。
+1. 手机浏览器打开 `https://trip.你的域名`。用内测码注册后创建旅行本，再用旅行本邀请码在另一部手机注册并加入。测试现有账号时，直接用原昵称和 PIN 登录。
 2. iPhone 用 Safari 打开，点分享按钮，选"添加到主屏幕"。小米用实际使用的浏览器，在菜单里找"添加到桌面"或"安装应用"。
-3. 按 [验收步骤](../../../docs/pwa-photo-sharing-mvp-v0.1.md) 再走一遍。重点做第 5 步：**把你的电脑关机**，两部手机重新打开，照片和备注应该都还在。
+3. 两部手机各验证一遍照片同步、多人记账和已归档旅行本的回看。关掉开发电脑后重新打开，确认照片和备注仍能读取。
 
 ## 常用操作
 
@@ -68,10 +77,10 @@ powershell -ExecutionPolicy Bypass -File deploy\upload.ps1 -Server ubuntu@服务
 
 | 要做什么 | 命令 |
 | --- | --- |
-| 看服务状态和邀请码 | `sudo systemctl status photo-share` |
+| 看服务状态 | `sudo systemctl status photo-share` |
 | 看最近的日志 | `sudo journalctl -u photo-share -n 100` |
 | 重启服务 | `sudo systemctl restart photo-share` |
-| 备份照片和数据库到当前目录 | `sudo systemctl stop photo-share && sudo tar -czf ~/trip-backup-$(date +%F).tgz -C /var/lib photo-share; sudo systemctl start photo-share` |
+| 备份整个数据目录到当前目录 | `sudo systemctl stop photo-share && sudo tar -czf ~/trip-backup-$(date +%F).tgz -C /var/lib photo-share; sudo systemctl start photo-share` |
 | 只备份数据库（不用停服务） | `cd /opt/photo-share/app && sudo -u trip DATA_DIR=/var/lib/photo-share node server/backup.ts` |
 | 回退到上一版代码 | `cd /opt/photo-share && sudo mv app app.bad && sudo mv app.old app && sudo systemctl restart photo-share` |
 
@@ -83,7 +92,7 @@ powershell -ExecutionPolicy Bypass -File deploy\upload.ps1 -Server ubuntu@服务
 
 **从 db.json 升级到 SQLite**：新代码第一次启动时，会把 `/var/lib/photo-share/db.json` 导入新建的 `trip.db`。`db.json` 留在原处不动，新代码之后不会再读它。升级前先用上面第一条命令做一次完整备份。
 
-**升级后回退要注意**：用"回退到上一版代码"退回 JSON 版本时，旧代码读的是升级那一刻的 `db.json`。升级之后新加的照片、备注和标签，旧版本里看不到（照片文件还在硬盘上）。回退期间新加的内容，再升级回新版本时也不会带过去。所以升级后出问题，最好先把日志发给我修新版本，尽量不要回退。
+**数据结构升级后的回退**：线上回退前先备份当前数据，再在独立目录用拟回退版本和对应备份验证。SQLite 单房版只处理最早的一间，且无法执行归档保护。账本图片也需要支持附件的版本读取。恢复升级前的备份时，以备份时间为准，之后产生的记录需要另行保留。
 
 ## 打不开的时候
 

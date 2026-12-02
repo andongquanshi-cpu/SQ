@@ -2,38 +2,38 @@
 import { useState } from 'react';
 import { api } from './api.ts';
 import { Sheet, useAction, Avatar } from './ui.tsx';
-import type { TripSnapshot } from '../shared/types.ts';
+import type { Account } from '../shared/types.ts';
 
-export function Profile({ snap, onClose, onSignedOut }: {
-  snap: TripSnapshot;
+export function Profile({ account, onClose, onSignedOut }: {
+  account: Account;
   onClose: () => void;
   onSignedOut: () => void;
 }) {
   const [changingPin, setChangingPin] = useState(false);
+  const { busy, error, run } = useAction();
 
   const logout = async () => {
-    await api.logout().catch(() => undefined);
-    onSignedOut();
+    if (await run(async () => { await api.logout(); })) onSignedOut();
   };
 
   return (
     <Sheet title="我的" onBack={onClose}>
       <div className="profile-header">
-        <Avatar name={snap.me.name} me />
-        <h2 style={{ marginTop: 12 }}>{snap.me.name}</h2>
-        <p className="muted small">加入于 {new Date(snap.me.joinedAt).toLocaleDateString('zh-CN')}</p>
+        <Avatar name={account.name} me />
+        <h2 style={{ marginTop: 12 }}>{account.name}</h2>
       </div>
 
       <div className="settings-list">
-        <button className="settings-item" onClick={() => setChangingPin(true)}>
+        <button className="settings-item" disabled={busy} onClick={() => setChangingPin(true)}>
           <span>修改 PIN</span>
           <span className="muted">›</span>
         </button>
-        <button className="settings-item link danger" onClick={logout}>
+        <button className="settings-item link danger" disabled={busy} onClick={logout}>
           退出登录
         </button>
       </div>
 
+      {error && <p className="error" role="alert">{error}</p>}
       {changingPin && <ChangePinSheet onClose={() => setChangingPin(false)} />}
     </Sheet>
   );

@@ -1,0 +1,69 @@
+.travel-book {
+  --card: #fffcf7;
+  --text: #292621;
+  --muted: #655f56;
+  --line: #d6cfc3;
+  --accent: #363029;
+  --journal-serif: 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', SimSun, serif;
+  background: var(--bg);
+  color: var(--text);
+}
+.travel-book:has(.home) { padding-bottom: calc(32px + env(safe-area-inset-bottom)); }
+.travel-book .bar { border-bottom: 0; padding-bottom: 4px; }
+.travel-book .bar-right { gap: 6px; }
+.travel-book .bar-btn {
+  display: grid; place-items: center; min-width: 44px;
+  border-radius: 7px; background: transparent;
+}
+.travel-book .sync.live { background: transparent; padding-inline: 0; color: var(--muted); }
+.travel-book .sync.live::before {
+  content: ''; display: inline-block; width: 5px; height: 5px; margin: 0 5px 2px 0;
+  background: #687658; border-radius: 50%;
+}
+.travel-book .tabs { gap: 2px; padding-inline: 12px; }
+.travel-book .tabs button {
+  display: flex; justify-content: center; align-items: center; gap: 5px;
+  min-width: 0; min-height: 44px; padding: 5px 1px;
+  border-bottom: 2px solid transparent; font-size: 0.88rem; white-space: nowrap;
+}
+.travel-book .tabs button.active { border-bottom-color: var(--accent); font-weight: 650; }
+.travel-book .fab { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.travel-book :is(.tabs button, .bar-btn, .home-btn, .home-invite):hover { background: #eee9df; }
+.travel-book :is(button, a):focus-visible { outline: 2px solid #6f614b; outline-offset: 2px; }
+
+.home { display: grid; gap: 16px; max-width: 500px; margin-inline: auto; padding: 20px 16px 0; text-align: center; }
+.home-cover {
+  display: grid; justify-items: center; gap: 8px; min-width: 0;
+  padding: 16px 14px; background: var(--card);
+  border: 1px solid var(--line); border-radius: 9px 11px 8px 10px;
+  animation: journal-appear 220ms ease-out;
+}
+.home-title {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  max-width: 100%; margin: 0;
+  font: 700 clamp(1.5rem, 6.7vw, 2.35rem)/1.19 var(--journal-serif);
+  letter-spacing: 0.01em; overflow-wrap: anywhere; text-wrap: balance;
+}
+.home-cover p { font-size: 0.86rem; overflow-wrap: anywhere; }
+.home-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.home-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  min-height: 44px; padding: 7px 10px; white-space: nowrap;
+  border: 1px solid var(--line); border-radius: 6px 7px 6px 5px;
+  background: var(--card); color: var(--text); cursor: pointer; font: inherit; font-size: 0.88rem;
+}
+.home-btn:active { transform: translateY(1px); }
+.home-invite { justify-self: center; min-height: 44px; }
+.home-stats {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 12px 0;
+  border-block: 1px solid var(--line);
+}
+.stat-item { display: flex; flex-direction: column; align-items: center; }
+.stat-item + .stat-item { border-left: 1px solid var(--line); }
+.stat-num { font: 700 1.6rem/1.25 var(--journal-serif); font-variant-numeric: tabular-nums; }
+.stat-label { margin-top: 4px; font-size: 0.82rem; color: var(--muted); }
+
+@keyframes journal-appear { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .home-cover { animation: none; }
+}

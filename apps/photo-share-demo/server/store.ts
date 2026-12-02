@@ -6,6 +6,7 @@ import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlit
 import { DB_FILE, LEGACY_JSON, PHOTO_DIR } from './paths.ts';
 import { MIGRATIONS } from './schema.ts';
 import { importLegacyJson } from './legacy-import.ts';
+import { HttpError } from './http.ts';
 
 export { DATA_DIR, PHOTO_DIR } from './paths.ts';
 
@@ -68,51 +69,60 @@ function migrate(): void {
 }
 migrate();
 
-// ---- 房间 ----
-// 目前只有一个房间：第一次启动时自动创建。以后支持多个房间时，再改成按登录用户选择房间。
-export interface RoomRow { id: string; name: string; inviteCode: string; version: number }
-
-function ensureRoom(): RoomRow {
-  const existing = one<RoomRow>('SELECT id, name, invite_code AS inviteCode, version FROM rooms ORDER BY created_at LIMIT 1');
-  if (existing) return existing;
-  if (fs.existsSync(LEGACY_JSON)) {
-    transaction(() => importLegacyJson(db, LEGACY_JSON, now()));
+if (fs.existsSync(LEGACY_JSON) && !one('SELECT 1 FROM rooms LIMIT 1')) {
+  const imported = transaction(() => {
+    if (one('SELECT 1 FROM rooms LIMIT 1')) return false;
+    importLegacyJson(db, LEGACY_JSON, now());
+    return true;
+  });
+  if (imported) {
     // 立刻把导入的数据完整写进 trip.db，避免刚导入完就断电时丢失。
     db.exec('PRAGMA wal_checkpoint(FULL)');
     // db.json 原样保留：数据库里已经有房间，以后不会再导入它；万一退回旧版本代码，旧代码还能读到升级前的数据。
     console.log(`已把 ${LEGACY_JSON} 导入数据库。db.json 保留不动，新版本不会再读它。`);
-  } else {
-    run('INSERT INTO rooms (id, name, invite_code, created_at) VALUES (?, ?, ?, ?)',
-      randomId(8),
-      process.env.TRIP_NAME ?? '我们的旅行本',
-      process.env.INVITE_CODE ?? crypto.randomInt(100000, 1000000).toString(),
-      now());
   }
-  return ensureRoom();
 }
 
-export const ROOM_ID = ensureRoom().id;
+export interface RoomRow {
+  id: string;
+  version: number;
+  ownerId: string | null;
+  capacity: number;
+  archivedAt: string | null;
+}
 
-export function room(): RoomRow {
-  return one<RoomRow>('SELECT id, name, invite_code AS inviteCode, version FROM rooms WHERE id = ?', ROOM_ID)!;
+export function room(roomId: string): RoomRow {
+  const r = one<RoomRow>(`SELECT id, version, owner_id AS ownerId, capacity, archived_at AS archivedAt
+    FROM rooms WHERE id = ?`, roomId);
+  if (!r) throw new HttpError(404, 'not_found', '找不到旅行本');
+  return r;
+}
+
+export function requireWritableRoom(roomId: string): void {
+  if (room(roomId).archivedAt !== null) throw new HttpError(409, 'conflict', '旅行本已归档，只能查看');
 }
 
 // ---- 变化通知 ----
 type Listener = (version: number) => void;
-const listeners = new Set<Listener>();
+const listeners = new Map<string, Set<Listener>>();
 
-export function onChange(fn: Listener): () => void {
-  listeners.add(fn);
-  return () => listeners.delete(fn);
+export function onChange(roomId: string, fn: Listener): () => void {
+  const roomListeners = listeners.get(roomId) ?? new Set<Listener>();
+  roomListeners.add(fn);
+  listeners.set(roomId, roomListeners);
+  return () => {
+    if (roomListeners.delete(fn) && roomListeners.size === 0) listeners.delete(roomId);
+  };
 }
 
 /** 所有改动共享内容的写操作都经过这里：同一个事务里完成改动和房间版本号 +1，提交后通知在线的客户端。 */
-export function commit<T>(mutate: () => T): T {
+export function commit<T>(roomId: string, mutate: () => T, { allowArchived = false } = {}): T {
   const { result, version } = transaction(() => {
+    if (!allowArchived) requireWritableRoom(roomId);
     const result = mutate();
-    run('UPDATE rooms SET version = version + 1 WHERE id = ?', ROOM_ID);
-    return { result, version: room().version };
+    run('UPDATE rooms SET version = version + 1 WHERE id = ?', roomId);
+    return { result, version: room(roomId).version };
   });
-  for (const fn of listeners) fn(version);
+  for (const fn of listeners.get(roomId) ?? []) fn(version);
   return result;
 }

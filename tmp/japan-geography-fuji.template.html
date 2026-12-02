@@ -1,0 +1,93 @@
+<div id="japan-geography-fuji">
+  <style>
+    #japan-geography-fuji { color:var(--foreground); }
+    #japan-geography-fuji .layout { display:flex; flex-direction:column; gap:calc(var(--font-size-base)*.75); }
+    #japan-geography-fuji .map-area { width:100%; overflow:hidden; }
+    #japan-geography-fuji .map { width:100%; display:block; }
+    #japan-geography-fuji .map text { font:inherit; fill:var(--foreground); }
+    #japan-geography-fuji .map .secondary { fill:var(--muted-foreground); }
+    #japan-geography-fuji .map .land { fill:var(--muted); stroke:var(--border); stroke-width:1; }
+    #japan-geography-fuji .map .graticule { fill:none; stroke:var(--border); stroke-width:.6; opacity:.45; }
+    #japan-geography-fuji .map .mainline { fill:none; stroke:var(--viz-series-1); stroke-width:2.5; stroke-linejoin:round; stroke-linecap:round; }
+    #japan-geography-fuji .map .candidate { fill:none; stroke:var(--viz-series-2); stroke-width:2; stroke-dasharray:5 5; opacity:.8; }
+    #japan-geography-fuji .map .leader { fill:none; stroke:var(--muted-foreground); stroke-width:1; }
+    #japan-geography-fuji .map .dot { fill:var(--viz-series-1); stroke:var(--background); stroke-width:2; }
+    #japan-geography-fuji .map .reference { fill:var(--muted-foreground); }
+    #japan-geography-fuji .map .new-point { fill:var(--viz-series-2); stroke:var(--background); stroke-width:2; }
+    #japan-geography-fuji .legend,#japan-geography-fuji .sources { display:flex; flex-wrap:wrap; gap:calc(var(--font-size-base)*1.25); align-items:center; }
+    #japan-geography-fuji .key { display:inline-block; width:24px; height:3px; vertical-align:middle; margin-right:6px; background:var(--viz-series-1); }
+    #japan-geography-fuji .key-new { background:var(--viz-series-2); }
+  </style>
+  <div class="layout">
+    <h2>东京、富士山／河口湖与雪区的位置</h2>
+    <div class="text-small text-muted">已定城市顺序：名古屋 → 东京 → 京都 → 名古屋</div>
+    <div class="map-area"><svg class="map" role="img" aria-label="日本中部地理图：河口湖在富士山北麓，两处位于东京西南；金泽在北陆日本海侧，越后汤泽在东京西北的新潟县"></svg></div>
+    <div class="legend text-small"><span><i class="key"></i>跨城交通走向</span><span><i class="key key-new"></i>新增：河口湖 ● ／富士山 ▲</span></div>
+    <div class="text-small">河口湖在富士山北侧；从东京出发，通常把两者作为同一次周边游考虑。</div>
+    <div class="text-small text-muted">北↑ · 虚线为东京出发的候选方向，未排入日期；连线非精确铁轨或公路。地点名称可点开地图。</div>
+    <div class="sources text-small">
+      <a href="https://www.data.jma.go.jp/vois/data/tokyo/314_Fujisan/314_index.html" target="_blank" rel="noopener noreferrer">富士山位置：日本气象厅</a>
+      <a href="https://www.gsi.go.jp/common/000238259.pdf" target="_blank" rel="noopener noreferrer">河口湖位置：国土地理院</a>
+    </div>
+    <div class="text-small text-muted">底图：Natural Earth / world-atlas 2.0.2 · 更新：2026-11-09</div>
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+  <script>
+  (()=>{
+    const root=document.getElementById('japan-geography-fuji');
+    const japan=__JAPAN_GEOMETRY__;
+    const places={
+      airport:{name:'中部机场',xy:[136.8162,34.8595],role:'main',query:'Chubu Centrair International Airport'},
+      nagoya:{name:'名古屋',xy:[136.881603,35.170772],role:'main',query:'Nagoya Station'},
+      kyoto:{name:'京都',xy:[135.757778,34.985444],role:'main',query:'Kyoto Station'},
+      tokyo:{name:'东京',xy:[139.767125,35.681236],role:'main',query:'Tokyo Station'},
+      nagano:{name:'长野市',xy:[138.188058,36.643114],role:'reference',query:'Nagano Station'},
+      yuzawa:{name:'越后汤泽',xy:[138.809896,36.936103],role:'reference',query:'Echigo-Yuzawa Station'},
+      karuizawa:{name:'轻井泽',xy:[138.635061,36.34255],role:'reference',query:'Karuizawa Station'},
+      kanazawa:{name:'金泽',xy:[136.647762,36.578269],role:'reference',query:'Kanazawa Station'},
+      kawaguchi:{name:'河口湖',xy:[138.75,35.516667],role:'new',query:'Lake Kawaguchi'},
+      fuji:{name:'富士山',xy:[138.7275,35.360833],role:'new',query:'Mount Fuji Summit'}
+    };
+    const svg=d3.select(root.querySelector('.map'));
+    function draw(){
+      const width=Math.max(280,root.querySelector('.map-area').clientWidth),small=width<540,height=small?430:500;
+      svg.attr('width',width).attr('height',height).attr('viewBox',`0 0 ${width} ${height}`);
+      svg.selectAll('*').remove();
+      svg.append('title').text('富士山、河口湖、东京、京都、金泽与越后汤泽');
+      svg.append('desc').text('河口湖在富士山北侧约17公里，两处都在东京西南。越后汤泽在东京西北，金泽则更靠西、位于日本海沿岸的北陆地区。名古屋是机场进出城市，京都在名古屋以西。');
+      const projection=d3.geoMercator().fitExtent([[10,12],[width-10,height-12]],{type:'MultiPoint',coordinates:[[135.15,34.3],[140.35,37.48]]});
+      const path=d3.geoPath(projection);
+      const clipid='fuji-geography-clip';
+      svg.append('defs').append('clipPath').attr('id',clipid).append('rect').attr('width',width).attr('height',height);
+      const layer=svg.append('g').attr('clip-path',`url(#${clipid})`);
+      layer.append('path').datum(japan).attr('d',path).attr('class','land');
+      layer.append('path').datum(d3.geoGraticule().extent([[134,33],[142,39]]).step([1,1])()).attr('d',path).attr('class','graticule');
+      const line=(coordinates,cls)=>layer.append('path').datum({type:'LineString',coordinates}).attr('d',path).attr('class',cls);
+      line([places.kyoto.xy,places.nagoya.xy,[136.961,35.008],[137.383,34.762],[137.734,34.703],[138.389,34.971],[139.149,35.256],[139.618,35.507],places.tokyo.xy],'mainline');
+      line([places.nagoya.xy,places.airport.xy],'mainline');
+      line([places.tokyo.xy,places.kawaguchi.xy],'candidate');
+      line([places.tokyo.xy,[139.624,35.906],[139.012,36.322],[138.999,36.693],places.yuzawa.xy],'candidate');
+      const offsets=small?{
+        airport:[-12,43,'end'],nagoya:[10,18,'start'],kyoto:[-10,21,'end'],tokyo:[7,17,'start'],
+        nagano:[-12,-10,'end'],yuzawa:[13,-17,'start'],karuizawa:[12,16,'start'],kanazawa:[-10,-12,'end'],
+        kawaguchi:[-15,-14,'end'],fuji:[12,35,'start']
+      }:{
+        airport:[-18,42,'end'],nagoya:[0,25,'middle'],kyoto:[-15,15,'end'],tokyo:[14,12,'start'],
+        nagano:[-15,0,'end'],yuzawa:[15,-13,'start'],karuizawa:[17,20,'start'],kanazawa:[-12,-12,'end'],
+        kawaguchi:[-18,-12,'end'],fuji:[13,36,'start']
+      };
+      Object.entries(places).forEach(([id,p])=>{
+        const [x,y]=projection(p.xy),[dx,dy,anchor]=offsets[id],fresh=p.role==='new';
+        const a=layer.append('a').attr('href','https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.query)).attr('target','_blank').attr('rel','noopener noreferrer').attr('aria-label',p.name+'，打开地图');
+        if(id==='fuji')a.append('path').attr('d',d3.symbol().type(d3.symbolTriangle).size(80)()).attr('transform',`translate(${x},${y})`).attr('class','new-point');
+        else a.append('circle').attr('cx',x).attr('cy',y).attr('r',fresh?5.5:p.role==='main'?5:3.5).attr('class',fresh?'new-point':p.role==='reference'?'dot reference':'dot');
+        if(fresh||Math.abs(dy)>25)a.append('line').attr('x1',x).attr('y1',y+(dy>0?5:-5)).attr('x2',x+dx).attr('y2',y+dy-(dy>0?6:-3)).attr('class','leader');
+        a.append('text').attr('x',x+dx).attr('y',y+dy).attr('text-anchor',anchor).attr('font-weight',fresh?500:400).text(p.name);
+      });
+      const sea=projection([135.6,37.08]);layer.append('text').attr('x',sea[0]).attr('y',sea[1]).attr('class','secondary').text('日本海');
+      const ocean=projection([138.15,34.55]);layer.append('text').attr('x',ocean[0]).attr('y',ocean[1]).attr('class','secondary').text('太平洋');
+    }
+    new ResizeObserver(draw).observe(root.querySelector('.map-area'));draw();
+  })();
+  </script>
+</div>

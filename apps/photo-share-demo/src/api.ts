@@ -1,5 +1,6 @@
 import type {
-  ApiError, Expense, ExpenseInput, Note, Photo, PlanInput, PlanItem, Repayment, RoomSettingsInput, TripInfo, TripSnapshot,
+  Account, ApiError, Expense, ExpenseInput, LedgerEntryKind, Note, Photo, PlanInput, PlanItem, Repayment, RoomSettingsInput,
+  RoomSummary, TripInfo, TripSnapshot,
 } from '../shared/types.ts';
 
 export class ApiFailure extends Error {
@@ -20,7 +21,7 @@ export function newId(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {
@@ -28,6 +29,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
       headers: body === undefined ? undefined : { 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: 'same-origin',
+      signal,
     });
   } catch {
     throw new ApiFailure(0, 'network', '网络不通，稍后重试');
@@ -43,30 +45,69 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 type Ok = { ok: true };
 
 export const api = {
-  login: (name: string, pin: string, inviteCode: string) =>
-    call<TripSnapshot>('POST', '/login', { name, pin, inviteCode: inviteCode || undefined }),
+  me: (signal?: AbortSignal) => call<Account>('GET', '/me', undefined, signal),
+  login: (name: string, pin: string) => call<Account>('POST', '/login', { name, pin }),
+  register: (name: string, pin: string, access: 'beta' | 'room', code: string) =>
+    call<{ account: Account; roomId: string | null }>('POST', '/register', { name, pin, access, code }),
   logout: () => call<Ok>('POST', '/logout'),
-  snapshot: () => call<TripSnapshot>('GET', '/snapshot'),
   changePin: (currentPin: string, newPin: string) => call<Ok>('POST', '/me/pin', { currentPin, newPin }),
-  updateRoom: (input: RoomSettingsInput, baseVersion: number) => call<TripInfo>('PUT', '/room', { ...input, baseVersion }),
-
-  deletePhoto: (id: string) => call<Ok>('DELETE', `/photos/${id}`),
-  addNote: (photoId: string, id: string, text: string) => call<Note>('POST', `/photos/${photoId}/notes`, { id, text }),
-  deleteNote: (id: string) => call<Ok>('DELETE', `/notes/${id}`),
-  setLocation: (photoId: string, location: string, baseVersion: number) =>
-    call<Photo>('POST', `/photos/${photoId}/location`, { location, baseVersion }),
-  addTag: (photoId: string, text: string) => call<Photo>('POST', `/photos/${photoId}/tags`, { text }),
-  removeTag: (photoId: string, text: string) => call<Photo>('POST', `/photos/${photoId}/tags/remove`, { text }),
-
-  createPlan: (id: string, input: PlanInput) => call<PlanItem>('POST', '/plans', { id, ...input }),
-  updatePlan: (id: string, input: PlanInput, baseVersion: number) => call<PlanItem>('PUT', `/plans/${id}`, { ...input, baseVersion }),
-  deletePlan: (id: string) => call<Ok>('DELETE', `/plans/${id}`),
-
-  createExpense: (id: string, input: ExpenseInput) => call<Expense>('POST', '/expenses', { id, ...input }),
-  updateExpense: (id: string, input: ExpenseInput, baseVersion: number) =>
-    call<Expense>('PUT', `/expenses/${id}`, { ...input, baseVersion }),
-  voidExpense: (id: string) => call<Ok>('DELETE', `/expenses/${id}`),
-  createRepayment: (id: string, fromId: string, toId: string, amountFen: number) =>
-    call<Repayment>('POST', '/repayments', { id, fromId, toId, amountFen }),
-  undoRepayment: (id: string) => call<Ok>('DELETE', `/repayments/${id}`),
+  rooms: (signal?: AbortSignal) => call<RoomSummary[]>('GET', '/rooms', undefined, signal),
+  createRoom: (id: string, name: string, capacity: number) => call<RoomSummary>('POST', '/rooms', { id, name, capacity }),
+  joinRoom: (code: string) => call<RoomSummary>('POST', '/rooms/join', { code }),
 };
+
+function roomPath(id: string): string {
+  return `/rooms/${encodeURIComponent(id)}`;
+}
+
+export function photoUrl(roomId: string, photoId: string): string {
+  return `/api${roomPath(roomId)}/photos/${encodeURIComponent(photoId)}`;
+}
+
+function attachmentPath(kind: LedgerEntryKind, entryId: string): string {
+  return `/${kind}/${encodeURIComponent(entryId)}/attachment`;
+}
+
+export function attachmentUrl(roomId: string, kind: LedgerEntryKind, entryId: string, attachmentId?: string): string {
+  const path = `/api${roomPath(roomId)}${attachmentPath(kind, entryId)}`;
+  return attachmentId === undefined ? path : `${path}?v=${encodeURIComponent(attachmentId)}`;
+}
+
+export function roomApi(id: string) {
+  const path = roomPath(id);
+  const request = <T>(method: string, suffix: string, body?: unknown, signal?: AbortSignal) =>
+    call<T>(method, path + suffix, body, signal);
+
+  return {
+    snapshot: (signal?: AbortSignal) => request<TripSnapshot>('GET', '/snapshot', undefined, signal),
+    eventsUrl: `/api${path}/events`,
+    updateRoom: (input: RoomSettingsInput, baseVersion: number) =>
+      request<TripInfo>('PUT', '', { ...input, baseVersion }),
+    archive: (baseVersion: number, ackUnsettled: boolean) =>
+      request<RoomSummary>('POST', '/archive', { baseVersion, ackUnsettled }),
+    restore: () => request<RoomSummary>('POST', '/restore'),
+
+    deletePhoto: (id: string) => request<Ok>('DELETE', `/photos/${id}`),
+    addNote: (photoId: string, id: string, text: string) => request<Note>('POST', `/photos/${photoId}/notes`, { id, text }),
+    deleteNote: (id: string) => request<Ok>('DELETE', `/notes/${id}`),
+    setLocation: (photoId: string, location: string, baseVersion: number) =>
+      request<Photo>('POST', `/photos/${photoId}/location`, { location, baseVersion }),
+    addTag: (photoId: string, text: string) => request<Photo>('POST', `/photos/${photoId}/tags`, { text }),
+    removeTag: (photoId: string, text: string) => request<Photo>('POST', `/photos/${photoId}/tags/remove`, { text }),
+
+    createPlan: (id: string, input: PlanInput) => request<PlanItem>('POST', '/plans', { id, ...input }),
+    updatePlan: (id: string, input: PlanInput, baseVersion: number) =>
+      request<PlanItem>('PUT', `/plans/${id}`, { ...input, baseVersion }),
+    deletePlan: (id: string) => request<Ok>('DELETE', `/plans/${id}`),
+
+    createExpense: (id: string, input: ExpenseInput) => request<Expense>('POST', '/expenses', { id, ...input }),
+    updateExpense: (id: string, input: ExpenseInput, baseVersion: number) =>
+      request<Expense>('PUT', `/expenses/${id}`, { ...input, baseVersion }),
+    voidExpense: (id: string) => request<Ok>('DELETE', `/expenses/${id}`),
+    createRepayment: (id: string, fromId: string, toId: string, amountFen: number, suggestionVersion?: number) =>
+      request<Repayment>('POST', '/repayments', { id, fromId, toId, amountFen, suggestionVersion }),
+    undoRepayment: (id: string) => request<Ok>('DELETE', `/repayments/${id}`),
+    deleteAttachment: (kind: LedgerEntryKind, entryId: string, attachmentId: string) =>
+      request<Ok>('DELETE', `${attachmentPath(kind, entryId)}?id=${encodeURIComponent(attachmentId)}`),
+  };
+}

@@ -1,10 +1,23 @@
 // 前后端共用的数据结构：服务端接口返回的就是这些。
 // 金额一律用整数存最小单位：人民币是"分"，日元是"元"。汇率指"1 日元 = 多少人民币元"。
 
-export interface Member {
+export interface Account {
   id: string;
   name: string;
+}
+
+export interface Member extends Account {
   joinedAt: string;
+}
+
+export interface RoomSummary {
+  id: string;
+  name: string;
+  destination: string;
+  capacity: number;
+  memberCount: number;
+  role: 'owner' | 'member';
+  archivedAt: string | null;
 }
 
 /** 房间设置。出发日期没定时 startDate 是 null，行程按"第 N 天"显示。 */
@@ -12,6 +25,9 @@ export interface TripInfo {
   id: string;
   name: string;
   destination: string;
+  capacity: number;
+  ownerId: string | null;
+  archivedAt: string | null;
   /** 出发当天，'YYYY-MM-DD'。 */
   startDate: string | null;
   /** 一共玩几天，1–60。 */
@@ -20,7 +36,7 @@ export interface TripInfo {
   jpyRate: number;
   /** 改房间设置时带上，用来发现两个人同时在改。 */
   settingsVersion: number;
-  /** 房间还没满两人时才有，满员后是 null。 */
+  /** 进行中且还有空位时，只向房主显示。 */
   inviteCode: string | null;
 }
 
@@ -76,6 +92,12 @@ export interface PlanItem {
 
 export type Currency = 'CNY' | 'JPY';
 export type SplitMode = 'equal' | 'one' | 'custom';
+export type LedgerEntryKind = 'expenses' | 'repayments';
+
+export interface LedgerAttachment {
+  id: string;
+  uploaderId: string;
+}
 
 export interface Expense {
   id: string;
@@ -93,8 +115,9 @@ export interface Expense {
   cnyFen: number;
   payerId: string;
   splitMode: SplitMode;
-  /** 每个成员承担多少，分。合计一定等于 cnyFen。 */
+  /** 这笔账的分摊名单及金额，分。合计一定等于 cnyFen。 */
   shares: Record<string, number>;
+  attachment: LedgerAttachment | null;
   version: number;
   createdBy: string;
   updatedBy: string;
@@ -107,6 +130,7 @@ export interface Repayment {
   fromId: string;
   toId: string;
   amountFen: number;
+  attachment: LedgerAttachment | null;
   createdBy: string;
   createdAt: string;
 }
@@ -143,7 +167,7 @@ export interface PlanInput {
 }
 
 export type SplitInput =
-  | { mode: 'equal' }
+  | { mode: 'equal'; participantIds: string[] }
   | { mode: 'one'; userId: string }
   | { mode: 'custom'; shares: Record<string, number> };
 

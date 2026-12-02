@@ -1,0 +1,170 @@
+<div id="japan-winter-route">
+  <style>
+    #japan-winter-route { color:var(--foreground); font-weight:400; }
+    #japan-winter-route .flow { display:flex; flex-direction:column; gap:calc(var(--font-size-base)*.8); }
+    #japan-winter-route .map-wrap { width:100%; overflow:hidden; }
+    #japan-winter-route .map { display:block; width:100%; }
+    #japan-winter-route .map text { font:inherit; fill:var(--foreground); }
+    #japan-winter-route .map .muted-label { fill:var(--muted-foreground); }
+    #japan-winter-route .map .land { fill:var(--muted); stroke:var(--border); stroke-width:1; }
+    #japan-winter-route .map .grid { fill:none; stroke:var(--border); stroke-width:.6; opacity:.5; }
+    #japan-winter-route .map .route { fill:none; stroke:var(--viz-series-1); stroke-width:3; stroke-linejoin:round; stroke-linecap:round; }
+    #japan-winter-route .map .snow-route { fill:none; stroke:var(--viz-series-2); stroke-width:3; stroke-dasharray:5 4; }
+    #japan-winter-route .map .inactive { stroke:var(--muted-foreground); opacity:.24; stroke-width:1.5; }
+    #japan-winter-route .map .point { fill:var(--viz-series-1); stroke:var(--background); stroke-width:2; }
+    #japan-winter-route .map .snow-point { fill:var(--viz-series-2); }
+    #japan-winter-route .map .leader { stroke:var(--muted-foreground); stroke-width:1; fill:none; opacity:.7; }
+    #japan-winter-route .legend { display:flex; flex-wrap:wrap; gap:calc(var(--font-size-base)*1.2); }
+    #japan-winter-route .swatch { display:inline-block; width:24px; height:3px; background:var(--viz-series-1); vertical-align:middle; margin-right:6px; }
+    #japan-winter-route .snow-swatch { background:var(--viz-series-2); }
+    #japan-winter-route .summary { display:flex; flex-wrap:wrap; justify-content:space-between; gap:calc(var(--font-size-base)*.5); }
+    #japan-winter-route .route-list { display:grid; gap:calc(var(--font-size-base)*.6); }
+    #japan-winter-route .leg { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto; gap:calc(var(--font-size-base)*.6); align-items:start; }
+    #japan-winter-route .leg a { overflow-wrap:anywhere; }
+    #japan-winter-route .days { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:calc(var(--font-size-base)*.75); }
+    #japan-winter-route .days strong { font-weight:500; display:block; }
+    #japan-winter-route details summary { color:var(--foreground); }
+    #japan-winter-route details > div { padding-top:calc(var(--font-size-base)*.75); }
+    #japan-winter-route .sources { display:flex; flex-wrap:wrap; gap:calc(var(--font-size-base)*.65); }
+    #japan-winter-route [hidden] { display:none !important; }
+    @media(max-width:540px) {
+      #japan-winter-route .days { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      #japan-winter-route .leg { grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); }
+      #japan-winter-route .leg .fare { grid-column:2; }
+    }
+  </style>
+  <div class="flow">
+    <h2>京都、东京与雪景，怎么连起来？</h2>
+    <div class="viz-controls" role="group" aria-label="比较旅行路线">
+      <button class="btn" data-plan="loop" aria-pressed="true" type="button">推荐：北长野环线</button>
+      <button class="btn" data-plan="daytrip" aria-pressed="false" type="button">少搬酒店：汤泽当天往返</button>
+    </div>
+    <div class="map-wrap"><svg class="map" role="img" aria-label="日本中部真实地理底图：名古屋、京都、东京、长野、野泽温泉与越后汤泽的交通方向"></svg></div>
+    <div class="legend text-small"><span><i class="swatch"></i>跨城主线</span><span><i class="swatch snow-swatch"></i>看雪支线</span><span>灰点：地名参照</span></div>
+    <div class="text-small text-muted">北↑ · 海岸线按真实经纬度绘制；连线仅示交通走廊，不是精确铁轨。各段可点下方链接查公共交通。</div>
+    <div class="card"><div class="summary" aria-live="polite"><strong id="route-name"></strong><span id="route-cost" class="tabular-nums"></span></div></div>
+    <div id="days" class="days"></div>
+    <div id="route-list" class="route-list" aria-live="polite"></div>
+    <div class="text-small">首晚京都以落地时间允许为前提；晚到可先住名古屋，再调整京都晚数。1/13 回名古屋住下，1/14 的 15:25 返程建议 12:30 前到机场。</div>
+    <div class="text-small">省钱替换：<a href="https://www.meitetsu-bus.co.jp/express/kyoto/" target="_blank" rel="noopener noreferrer">名古屋→京都高速巴士</a>常规单程约2,800日元、2小时15分–2小时45分，比图中新干线预算少约2,900日元；首日需核对是否赶得上。</div>
+    <div class="text-small text-muted">价格为每人、日元；按现行通常期普通指定席估算，含机场来回，环线含野泽接驳；不含住宿、吃饭、市内交通、缆车。2027 年具体车次、淡旺季票价及冬季巴士时刻仍需复核。</div>
+    <details><summary>轻井泽、金泽、长野，到底有什么区别？</summary><div class="flow">
+      <div><strong>轻井泽</strong>在东京至长野的北陆新干线沿线，适合度假散步；别用它押注厚天然雪。<strong>金泽</strong>在日本海一侧，是另一座城市，这次不额外加入。</div>
+      <div><strong>长野市</strong>是住宿、换车基地；<strong>野泽温泉／饭山</strong>才是这条环线主要找厚雪的地方。越后汤泽在新潟县，适合东京当天往返。</div>
+      <div class="text-small">气象厅 1991–2020 年平年：1月「月最深积雪」的多年平均，轻井泽25cm、长野市26cm、饭山122cm、野泽171cm、汤泽173cm。这个指标用于比较地区，不能当作1月上旬或某天的雪深预报。</div>
+    </div></details>
+    <div class="sources text-small">
+      <a href="https://smart-ex.jp/product/plan/service/pdf/service_fares_reserved.pdf" target="_blank" rel="noopener noreferrer">东海道新干线票价</a>
+      <a href="https://www.eki-net.com/top/e-ticket/pdf/pr_hokuriku_normal.pdf" target="_blank" rel="noopener noreferrer">北陆新干线票价</a>
+      <a href="https://www.eki-net.com/top/e-ticket/pdf/pr_joetsu_normal.pdf" target="_blank" rel="noopener noreferrer">上越新干线票价</a>
+      <a href="https://nozawaonsen.info/en/nozawa-onsen-liner/" target="_blank" rel="noopener noreferrer">野泽巴士</a>
+      <a href="https://www.data.jma.go.jp/nagano/shosai/chousa/doc/kishou_202501.pdf" target="_blank" rel="noopener noreferrer">长野积雪数据</a>
+      <a href="https://www.data.jma.go.jp/stats/etrn/view/nml_amd_ym.php?block_no=0544&amp;prec_no=54&amp;view=a4" target="_blank" rel="noopener noreferrer">汤泽积雪数据</a>
+    </div>
+    <div class="text-small text-muted">底图：Natural Earth / world-atlas 2.0.2；地点：公开车站／村落坐标。查询日：2026-11-08。</div>
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+  <script>
+  (() => {
+    const root=document.getElementById('japan-winter-route');
+    const japan=__JAPAN_GEOMETRY__;
+    const p={
+      airport:{name:'中部机场',xy:[136.8162,34.8595]},
+      nagoya:{name:'名古屋',xy:[136.881603,35.170772]},
+      kyoto:{name:'京都',xy:[135.757778,34.985444]},
+      tokyo:{name:'东京',xy:[139.767125,35.681236]},
+      nagano:{name:'长野市',xy:[138.188058,36.643114]},
+      iiyama:{name:'饭山',xy:[138.3592,36.8477]},
+      nozawa:{name:'野泽温泉',xy:[138.44056,36.92278]},
+      yuzawa:{name:'越后汤泽',xy:[138.809896,36.936103]},
+      karuizawa:{name:'轻井泽',xy:[138.635061,36.34255]},
+      kanazawa:{name:'金泽',xy:[136.647762,36.578269]}
+    };
+    const coast=[p.kyoto.xy,p.nagoya.xy,[137.734,34.703],[138.389,34.971],[139.149,35.256],[139.618,35.507],p.tokyo.xy];
+    const hokuriku=[p.tokyo.xy,[139.624,35.906],[139.012,36.322],p.karuizawa.xy,[138.252,36.397],p.nagano.xy];
+    const shinano=[p.nagano.xy,[137.964,36.231],[137.948,36.114],[137.694,35.849],[137.495,35.5],[137.037,35.335],p.nagoya.xy];
+    const joetsu=[p.tokyo.xy,[139.624,35.906],[139.012,36.322],[138.999,36.693],p.yuzawa.xy];
+    const baseLegs=[
+      ['中部机场 ↔ 名古屋','名铁普通车 · 36–50分钟','980／单程','Chubu Centrair International Airport Station','Meitetsu Nagoya Station'],
+      ['名古屋 → 京都','新干线 · 35–50分钟','约5,700','Nagoya Station','Kyoto Station'],
+      ['京都 → 东京','新干线 · 约2小时15分','约14,000','Kyoto Station','Tokyo Station']
+    ];
+    const plans={
+      loop:{name:'名古屋 → 京都 → 东京 → 长野 → 名古屋',cost:'交通预算约 40,000 日元／人',
+        days:[['1/6–1/7','京都 · 2晚'],['1/8–1/10','东京 · 3晚'],['1/11–1/12','长野 · 2晚'],['1/13','名古屋 · 1晚']],
+        legs:[...baseLegs,
+          ['东京 → 长野','北陆新干线 · 80–105分钟','约8,300','Tokyo Station','Nagano Station'],
+          ['长野 ↔ 饭山 ↔ 野泽','普通车＋巴士 · 单程预留1.5–2小时','往返约2,500','Nagano Station','Nozawa Onsen Chuo Terminal'],
+          ['长野 → 名古屋','特急 Shinano · 约3小时','约7,000–7,800','Nagano Station','Nagoya Station']
+        ]},
+      daytrip:{name:'名古屋 → 京都 → 东京（往返汤泽）→ 名古屋',cost:'交通预算约 46,000 日元／人',
+        days:[['1/6–1/8','京都 · 3晚'],['1/9–1/11','东京 · 连住'],['1/12','汤泽日游 · 仍住东京'],['1/13','名古屋 · 1晚']],
+        legs:[...baseLegs,
+          ['东京 ↔ 越后汤泽','上越新干线 · 单程70–90分','往返约13,400','Tokyo Station','Echigo-Yuzawa Station'],
+          ['汤泽站 → 温泉街／缆车','步行约10分钟到缆车站','缆车另计','Echigo-Yuzawa Station','Yuzawa Kogen Ropeway'],
+          ['东京 → 名古屋','新干线 · 约1小时40分','约11,100','Tokyo Station','Nagoya Station']
+        ]}
+    };
+    let plan='loop';
+    const saved=window.openai?.widgetState;
+    const restored=saved?.modelContent?.route || saved?.route;
+    if(plans[restored])plan=restored;
+    const svg=d3.select(root.querySelector('.map'));
+    function draw(){
+      const w=Math.max(280,root.querySelector('.map-wrap').clientWidth), mobile=w<540,h=mobile?400:460;
+      svg.attr('width',w).attr('height',h).attr('viewBox',`0 0 ${w} ${h}`);svg.selectAll('*').remove();
+      svg.append('title').text('京都、东京与雪区交通地理图');
+      svg.append('desc').text(plan==='loop'?'名古屋往西到京都，再向东到东京；向西北到长野，饭山换巴士去野泽看雪；长野经松本直达名古屋。':'名古屋到京都，再到东京；东京往返越后汤泽看雪，最后东京回名古屋。');
+      const extent={type:'MultiPoint',coordinates:[[135.15,34.30],[140.35,37.48]]};
+      const proj=d3.geoMercator().fitExtent([[8,8],[w-8,h-8]],extent),path=d3.geoPath(proj);
+      const clipid='winter-route-clip';
+      svg.append('defs').append('clipPath').attr('id',clipid).append('rect').attr('width',w).attr('height',h);
+      const g=svg.append('g').attr('clip-path',`url(#${clipid})`);
+      g.append('path').datum(japan).attr('d',path).attr('class','land');
+      g.append('path').datum(d3.geoGraticule().extent([[134,33],[142,39]]).step([1,1])()).attr('d',path).attr('class','grid');
+      const route=(coords,cls)=>g.append('path').datum({type:'LineString',coordinates:coords}).attr('d',path).attr('class',cls);
+      route([p.airport.xy,p.nagoya.xy],'route');
+      route([p.nagoya.xy,p.kyoto.xy],'route');route(coast,'route');
+      if(plan==='loop'){
+        route(hokuriku,'route');route(shinano,'route');
+        route([p.nagano.xy,p.iiyama.xy,p.nozawa.xy],'snow-route');
+        route(joetsu,'snow-route inactive');
+      }else{
+        route(joetsu,'snow-route');route(hokuriku,'route inactive');route(shinano,'route inactive');
+      }
+      const offsets=mobile?{
+        kyoto:[-15,22,'end'],nagoya:[10,15,'start'],airport:[-12,40,'end'],tokyo:[8,22,'start'],
+        nagano:[-12,0,'end'],nozawa:[-14,-47,'end'],yuzawa:[15,-22,'start'],
+        karuizawa:[20,30,'start'],kanazawa:[-10,-13,'end']
+      }:{
+        kyoto:[-16,16,'end'],nagoya:[0,26,'middle'],airport:[-14,40,'end'],tokyo:[14,12,'start'],
+        nagano:[-16,4,'end'],nozawa:[-12,-42,'end'],yuzawa:[18,-10,'start'],
+        karuizawa:[20,22,'start'],kanazawa:[-10,-12,'end']
+      };
+      Object.entries(p).forEach(([id,v])=>{
+        if(id==='iiyama')return;
+        const [x,y]=proj(v.xy),active=['airport','nagoya','kyoto','tokyo'].includes(id)||(plan==='loop'?['nagano','nozawa'].includes(id):id==='yuzawa');
+        const snow=(id==='nozawa'&&plan==='loop')||(id==='yuzawa'&&plan==='daytrip');
+        g.append('circle').attr('cx',x).attr('cy',y).attr('r',active?5:3).attr('class','point'+(snow?' snow-point':'' )).style('opacity',active?1:.4);
+        const [dx,dy,anchor]=offsets[id];
+        if(Math.abs(dy)>25)g.append('line').attr('x1',x).attr('y1',y).attr('x2',x+dx).attr('y2',y+dy-5).attr('class','leader');
+        g.append('text').attr('x',x+dx).attr('y',y+dy).attr('text-anchor',anchor).attr('class',active?'':'muted-label').text(v.name);
+      });
+      const sea=proj([135.65,37.08]);g.append('text').attr('x',sea[0]).attr('y',sea[1]).attr('class','muted-label').text('日本海');
+      const pacific=proj([138.5,34.7]);g.append('text').attr('x',pacific[0]).attr('y',pacific[1]).attr('class','muted-label').text('太平洋');
+    }
+    function render(){
+      const data=plans[plan];root.querySelector('#route-name').textContent=data.name;root.querySelector('#route-cost').textContent=data.cost;
+      root.querySelectorAll('[data-plan]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.plan===plan)));
+      root.querySelector('#days').innerHTML=data.days.map(d=>`<div><strong>${d[0]}</strong><span>${d[1]}</span></div>`).join('');
+      root.querySelector('#route-list').innerHTML=data.legs.map(l=>{
+        const url='https://www.google.com/maps/dir/?api=1&origin='+encodeURIComponent(l[3])+ '&destination='+encodeURIComponent(l[4])+'&travelmode=transit';
+        return `<div class="leg"><a href="${url}" target="_blank" rel="noopener noreferrer">${l[0]} ↗</a><span>${l[1]}</span><span class="fare tabular-nums">${l[2]}</span></div>`;
+      }).join('');draw();
+    }
+    root.querySelectorAll('[data-plan]').forEach(b=>b.addEventListener('click',()=>{plan=b.dataset.plan;render();window.openai?.setWidgetState({modelContent:{route:plan,travelDates:'2027-01-06/2027-01-14'},privateContent:null}).catch(()=>{});}));
+    window.addEventListener('openai:set_globals',event=>{const state=event.detail?.globals?.widgetState;const value=state?.modelContent?.route||state?.route;if(plans[value]){plan=value;render();}});
+    new ResizeObserver(draw).observe(root.querySelector('.map-wrap'));render();
+  })();
+  </script>
+</div>

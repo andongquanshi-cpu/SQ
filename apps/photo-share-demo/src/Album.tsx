@@ -1,5 +1,5 @@
-import { useRef, useState, type ChangeEvent } from 'react';
-import { api, newId } from './api.ts';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { newId, photoUrl } from './api.ts';
 import { prepareImage } from './image.ts';
 import { uploadPhoto } from './upload.ts';
 import { readTakenAt } from './exif.ts';
@@ -12,9 +12,17 @@ import { Money } from './Money.tsx';
 import { Home } from './Home.tsx';
 import { Profile } from './Profile.tsx';
 import { RoomSettings } from './RoomSettings.tsx';
+import { DiaryIcon, FrogIcon } from './ui.tsx';
 import type { TripSnapshot } from '../shared/types.ts';
+import './journal.css';
 
 type Tab = 'home' | 'plans' | 'album' | 'money';
+const TABS = [
+  { id: 'home', title: '首页', icon: 'idle' },
+  { id: 'plans', title: '行程', icon: 'map' },
+  { id: 'album', title: '相册', icon: 'camera' },
+  { id: 'money', title: '账本', icon: 'receipt' },
+] as const;
 
 /** 本机上传队列里的一项。只有服务器确认后才会从这里移走、出现在共同相册。 */
 interface Pending {
@@ -29,21 +37,49 @@ interface Pending {
 
 const SYNC_LABEL: Record<SyncState, string> = { live: '已连接', reconnecting: '重连中…', offline: '离线' };
 
-export function Album({ initial, onSignedOut }: { initial: TripSnapshot; onSignedOut: () => void }) {
+export function Album({ initial, onBack, onSignedOut }: { initial: TripSnapshot; onBack: () => void; onSignedOut: () => void }) {
   const { snap, sync, refresh } = useTrip(initial, onSignedOut);
+  const archived = Boolean(snap.trip.archivedAt);
   const [tab, setTab] = useState<Tab>('home');
+  const [selectedPlanDay, setSelectedPlanDay] = useState<number | null>(null);
   const [pending, setPending] = useState<Pending[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
   const [showProfile, setShowProfile] = useState(false);
   const [showRoom, setShowRoom] = useState(false);
-  const [addingPlan, setAddingPlan] = useState<number | null>(null);
-  const [addingExpense, setAddingExpense] = useState<number | null>(null);
+  // 首页快捷操作在对应标签打开新建表单。
+  const [quickAdd, setQuickAdd] = useState<'plan' | 'expense' | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const lifetime = useRef<AbortController | null>(null);
+  const previewUrls = useRef(new Set<string>());
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const previews = previewUrls.current;
+    lifetime.current = controller;
+    return () => {
+      controller.abort();
+      lifetime.current = null;
+      previews.forEach((url) => URL.revokeObjectURL(url));
+      previews.clear();
+    };
+  }, []);
+
+  const releasePreview = (url: string) => {
+    previewUrls.current.delete(url);
+    URL.revokeObjectURL(url);
+  };
+
+  const goTab = (next: Tab, add: typeof quickAdd = null) => {
+    setQuickAdd(add);
+    setTab(next);
+  };
 
   const patch = (id: string, p: Partial<Pending>) =>
     setPending((list) => list.map((x) => (x.id === id ? { ...x, ...p } : x)));
 
   const run = async (item: Pending) => {
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted) return;
     try {
       let prepared = item.prepared;
       if (!prepared) {
@@ -52,22 +88,30 @@ export function Album({ initial, onSignedOut }: { initial: TripSnapshot; onSigne
         const exif = await readTakenAt(item.file);
         const takenAt = exif ?? localStamp(new Date(item.file.lastModified));
         prepared = await prepareImage(item.file, takenAt);
+        if (signal.aborted) {
+          URL.revokeObjectURL(prepared.previewUrl);
+          return;
+        }
+        previewUrls.current.add(prepared.previewUrl);
         patch(item.id, { prepared });
       }
       patch(item.id, { status: 'uploading', progress: 0, error: undefined });
       // 重试沿用同一个 id，服务器据此去重
-      await uploadPhoto(item.id, prepared.blob, prepared.width, prepared.height, prepared.takenAt, (r) => patch(item.id, { progress: r }));
+      await uploadPhoto(snap.trip.id, item.id, prepared.blob, prepared.width, prepared.height, prepared.takenAt,
+        (r) => patch(item.id, { progress: r }), signal);
       await refresh();
+      if (signal.aborted) return;
       setPending((list) => list.filter((x) => x.id !== item.id));
-      URL.revokeObjectURL(prepared.previewUrl);
+      releasePreview(prepared.previewUrl);
     } catch (e) {
-      patch(item.id, { status: 'failed', error: e instanceof Error ? e.message : '上传失败' });
+      if (!signal.aborted) patch(item.id, { status: 'failed', error: e instanceof Error ? e.message : '上传失败' });
     }
   };
 
   const onPick = (e: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     e.target.value = '';
+    if (archived) return;
     const items: Pending[] = files.map((file) => ({ id: newId(), name: file.name, status: 'preparing', progress: 0, file }));
     setPending((list) => [...items, ...list]);
     // 一张一张传，手机网络下比并发更稳
@@ -75,32 +119,46 @@ export function Album({ initial, onSignedOut }: { initial: TripSnapshot; onSigne
   };
 
   const nameOf = (id: string) => snap.members.find((m) => m.id === id)?.name ?? '已退出成员';
-  const photos = [...snap.photos].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const open = photos.find((p) => p.id === openId);
+  const open = snap.photos.find((p) => p.id === openId);
   const groups = groupPhotos(snap.trip, snap.photos);
+  const backToTrips = () => {
+    if (pending.length === 0 || confirm('有照片还未确认上传完成。要返回旅行本列表吗？')) onBack();
+  };
 
   return (
-    <div className="app">
-      <header className="bar">
-        <button className="bar-btn" onClick={() => setShowProfile(true)} aria-label="我的">👤</button>
-        <div className="bar-center">
-          <div className="room-name">{snap.trip.name}{snap.trip.destination && <small>{snap.trip.destination}</small>}</div>
-        </div>
-        <button className="bar-btn" onClick={() => setShowRoom(true)} aria-label="房间信息">⚙️</button>
-      </header>
+    <div className="app travel-book">
+      <div className="trip-navigation">
+        <header className="bar">
+          <button type="button" className="link" onClick={backToTrips}>‹ 旅行本</button>
+          <div className="bar-center">
+            <div className="room-title" title={snap.trip.name}>{snap.trip.name}</div>
+            {snap.trip.destination && <div className="room-destination" title={snap.trip.destination}>{snap.trip.destination}</div>}
+            <span className={`sync ${sync}`}>{SYNC_LABEL[sync]}</span>
+          </div>
+          <div className="bar-right">
+            <button className="bar-btn" onClick={() => setShowProfile(true)} aria-label="我的账号"><DiaryIcon name="person" /></button>
+            <button className="bar-btn" onClick={() => setShowRoom(true)} aria-label="房间信息"><DiaryIcon name="settings" /></button>
+          </div>
+        </header>
 
-      <div className="tabs">
-        <button className={tab === 'home' ? 'active' : ''} onClick={() => setTab('home')}>首页</button>
-        <button className={tab === 'plans' ? 'active' : ''} onClick={() => setTab('plans')}>行程</button>
-        <button className={tab === 'album' ? 'active' : ''} onClick={() => setTab('album')}>相册</button>
-        <button className={tab === 'money' ? 'active' : ''} onClick={() => setTab('money')}>账本</button>
+        <nav className="tabs" aria-label="旅行本功能">
+          {TABS.map(({ id, title, icon }) => (
+            <button type="button" key={id} className={tab === id ? 'active' : ''}
+              aria-current={tab === id ? 'page' : undefined} onClick={() => goTab(id)}>
+              <FrogIcon scene={icon} />{title}
+            </button>
+          ))}
+        </nav>
       </div>
+      {archived && <p className="notice trip-archive-notice">这个旅行本已归档，可以回看。</p>}
 
       {tab === 'home' && (
-        <Home snap={snap} onAddPlan={(day) => { setAddingPlan(day); setTab('plans'); }} onAddExpense={(day) => { setAddingExpense(day); setTab('money'); }} />
+        <Home snap={snap} onAddPlan={() => goTab('plans', 'plan')} onAddExpense={() => goTab('money', 'expense')}
+          onInvite={() => setShowRoom(true)} />
       )}
 
-      {tab === 'plans' && <Plans snap={snap} addingDay={addingPlan} onAdded={() => setAddingPlan(null)} />}
+      {tab === 'plans' && <Plans key={`plans:${archived}`} snap={snap} refresh={refresh} startAdding={!archived && quickAdd === 'plan'}
+        selectedDay={selectedPlanDay} onDayChange={setSelectedPlanDay} />}
 
       {tab === 'album' && (
         <>
@@ -117,8 +175,11 @@ export function Album({ initial, onSignedOut }: { initial: TripSnapshot; onSigne
                   </div>
                   {p.status === 'failed' && (
                     <div className="pending-actions">
-                      <button className="btn small" onClick={() => run(p)}>重试</button>
-                      <button className="link small" onClick={() => setPending((l) => l.filter((x) => x.id !== p.id))}>放弃</button>
+                      {!archived && <button className="btn small" onClick={() => run(p)}>重试</button>}
+                      <button className="link small" onClick={() => {
+                        if (p.prepared) releasePreview(p.prepared.previewUrl);
+                        setPending((l) => l.filter((x) => x.id !== p.id));
+                      }}>放弃</button>
                     </div>
                   )}
                 </li>
@@ -126,7 +187,12 @@ export function Album({ initial, onSignedOut }: { initial: TripSnapshot; onSigne
             </ul>
           )}
 
-          {photos.length === 0 && pending.length === 0 && <p className="center muted">还没有照片，点下方按钮上传第一张。</p>}
+          {snap.photos.length === 0 && pending.length === 0 && (
+            <div className="center muted">
+              <FrogIcon scene="camera" size={46} />
+              <p>{archived ? '还没有照片。' : '还没有照片，点下方按钮上传第一张。'}</p>
+            </div>
+          )}
 
           {groups.map((g) => (
             <section key={g.key} className="photo-group">
@@ -139,7 +205,7 @@ export function Album({ initial, onSignedOut }: { initial: TripSnapshot; onSigne
                   const notes = snap.notes.filter((n) => n.photoId === p.id).length;
                   return (
                     <button key={p.id} className="tile" onClick={() => setOpenId(p.id)}>
-                      <img src={`/api/photos/${p.id}`} alt={p.location || '照片'} loading="lazy" />
+                      <img src={photoUrl(snap.trip.id, p.id)} alt={p.location || '照片'} loading="lazy" />
                       {(notes > 0 || p.location) && <span className="badge">{p.location ? '📍' : ''}{notes > 0 ? `💬${notes}` : ''}</span>}
                     </button>
                   );
@@ -148,17 +214,20 @@ export function Album({ initial, onSignedOut }: { initial: TripSnapshot; onSigne
             </section>
           ))}
 
-          <button className="fab" onClick={() => fileInput.current?.click()}>＋ 上传照片</button>
-          <input ref={fileInput} type="file" accept="image/*" multiple hidden onChange={onPick} />
-
-          {open && <PhotoDetail photo={open} snap={snap} nameOf={nameOf} refresh={refresh} onClose={() => setOpenId(null)} />}
+          {!archived && (
+            <>
+              <button type="button" className="fab" onClick={() => fileInput.current?.click()}><DiaryIcon name="plus" />上传照片</button>
+              <input ref={fileInput} type="file" accept="image/*" multiple hidden onChange={onPick} />
+            </>
+          )}
+          {open && <PhotoDetail key={`${open.id}:${archived}`} photo={open} snap={snap} nameOf={nameOf} refresh={refresh}
+            onClose={() => setOpenId(null)} />}
         </>
       )}
 
-      {tab === 'money' && <Money snap={snap} addingDay={addingExpense} onAdded={() => setAddingExpense(null)} />}
-
-      {showProfile && <Profile snap={snap} onClose={() => setShowProfile(false)} onSignedOut={onSignedOut} />}
-      {showRoom && <RoomSettings snap={snap} onClose={() => setShowRoom(false)} />}
+      {tab === 'money' && <Money key={`money:${archived}`} snap={snap} refresh={refresh} startAdding={!archived && quickAdd === 'expense'} />}
+      {showProfile && <Profile account={snap.me} onClose={() => setShowProfile(false)} onSignedOut={onSignedOut} />}
+      {showRoom && <RoomSettings key={`settings:${archived}`} snap={snap} refresh={refresh} onClose={() => setShowRoom(false)} />}
     </div>
   );
 }

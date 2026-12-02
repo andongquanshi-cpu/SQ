@@ -1,31 +1,42 @@
 // 各页面共用的小组件：蛙蛙、头像、整页弹层、选项按钮、二次确认按钮、空状态。
 import { useEffect, useState, type ReactNode } from 'react';
+import type { TripInfo } from '../shared/types.ts';
 import { ApiFailure } from './api.ts';
-import { initial } from './trip.ts';
+import { allDays, dayFull, initial } from './trip.ts';
+import './frog-art.css';
 
-export type FrogMood = 'happy' | 'sleepy' | 'wow' | 'cheer';
+export type FrogScene = 'idle' | 'depart' | 'map' | 'camera' | 'receipt' | 'rest';
 
-/** 手绘风的小青蛙：圆鼓鼓的身体、两个眼睛包、粗黑描边。表情用在空状态、成功提示这些地方。 */
-export function Frog({ mood = 'happy', size = 96 }: { mood?: FrogMood; size?: number }) {
+const frogPositions: Record<FrogScene, string> = {
+  idle: '0% 0%',
+  depart: '50% 0%',
+  map: '100% 0%',
+  camera: '0% 100%',
+  receipt: '50% 100%',
+  rest: '100% 100%',
+};
+
+export function FrogIcon({ scene, size = 38 }: { scene: FrogScene; size?: number }) {
+  return <span className="frog-icon" aria-hidden="true" data-frog-scene={scene}
+    style={{ width: size, backgroundPosition: frogPositions[scene] }} />;
+}
+
+const diaryIconPaths = {
+  person: <>
+    <path d="M15.5 8.1a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Zm-10 11c.3-3.4 2.8-5.1 6.5-5.1s6.2 1.8 6.6 5.1" />
+  </>,
+  settings: <>
+    <path d="m9.9 4 .6 2.2 2.7-.1.7-2.1 2.6 1.1-.5 2.1 1.8 1.8 2.1-.5 1 2.8-1.8 1.2.1 2.5 1.6 1.3-1.6 2.5-2.1-.7-2 1.1-.2 2.1h-3l-.4-2.1-2.1-1.1-2 .8-1.7-2.3 1.5-1.6-.1-2.4-1.7-1.1 1-2.7 2 .4 1.8-1.7-.5-2.1Z" />
+    <circle cx="12.1" cy="12.7" r="2.6" />
+  </>,
+  plus: <path d="m12 5-.1 14M5 12.1l14-.1" />,
+};
+
+export function DiaryIcon({ name, size = 18 }: { name: keyof typeof diaryIconPaths; size?: number }) {
   return (
-    <svg className="frog" width={size} height={Math.round(size * 0.75)} viewBox="0 0 120 90" aria-hidden="true">
-      <path className="frog-body" d="M12 78 C10 58 18 40 30 34 C30 22 48 18 52 30 C56 28 64 28 68 30 C72 18 90 22 90 34 C102 40 110 58 108 78 Q60 84 12 78 Z" />
-      {mood === 'sleepy' ? (
-        <>
-          <path className="frog-line" d="M35 32 Q41 37 47 32" />
-          <path className="frog-line" d="M73 32 Q79 37 85 32" />
-        </>
-      ) : (
-        <>
-          <circle className="frog-ink" cx="41" cy="32" r="4.5" />
-          <circle className="frog-ink" cx="79" cy="32" r="4.5" />
-        </>
-      )}
-      {mood === 'wow' && <ellipse className="frog-ink" cx="60" cy="58" rx="5.5" ry="6.5" />}
-      {mood === 'cheer' && <path className="frog-ink" d="M46 53 Q60 72 74 53 Z" />}
-      {(mood === 'happy' || mood === 'sleepy') && <path className="frog-line" d="M48 55 Q60 65 72 55" />}
-      <ellipse className="frog-blush" cx="29" cy="56" rx="6" ry="3.5" />
-      <ellipse className="frog-blush" cx="91" cy="56" rx="6" ry="3.5" />
+    <svg className="diary-icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {diaryIconPaths[name]}
     </svg>
   );
 }
@@ -52,6 +63,19 @@ export function Sheet({ title, onBack, backLabel = '返回', action, children, z
 
 export interface Option<T extends string | number> { value: T; label: string }
 
+export function TripDayField({ trip, value, onChange }: {
+  trip: TripInfo; value: number; onChange: (day: number) => void;
+}) {
+  return (
+    <label className="field">
+      <span>日期</span>
+      <select value={value} onChange={(event) => onChange(Number(event.target.value))}>
+        {allDays(trip).map((day) => <option key={day} value={day}>{dayFull(trip, day)}</option>)}
+      </select>
+    </label>
+  );
+}
+
 /** 一排单选按钮，比如币种、谁付的、怎么分。 */
 export function Pills<T extends string | number>({ value, options, onChange, label }: {
   value: T; options: Option<T>[]; onChange: (v: T) => void; label: string;
@@ -67,16 +91,22 @@ export function Pills<T extends string | number>({ value, options, onChange, lab
   );
 }
 
-/** 删除、作废这类操作：点第一下变成"确定"和"算了"，4 秒内不点就恢复。 */
-export function ConfirmButton({ label, confirmLabel, onConfirm, disabled }: {
-  label: string; confirmLabel: string; onConfirm: () => void; disabled?: boolean;
-}) {
+/** 点第一下进入"待确认"，4 秒内不点第二下就恢复。 */
+function useArmed() {
   const [armed, setArmed] = useState(false);
   useEffect(() => {
     if (!armed) return;
     const t = setTimeout(() => setArmed(false), 4000);
     return () => clearTimeout(t);
   }, [armed]);
+  return [armed, setArmed] as const;
+}
+
+/** 删除、作废这类操作：点第一下变成"确定"和"算了"，4 秒内不点就恢复。 */
+export function ConfirmButton({ label, confirmLabel, onConfirm, disabled }: {
+  label: string; confirmLabel: string; onConfirm: () => void; disabled?: boolean;
+}) {
+  const [armed, setArmed] = useArmed();
   if (!armed) {
     return <button type="button" className="btn wide danger-line" disabled={disabled} onClick={() => setArmed(true)}>{label}</button>;
   }
@@ -88,10 +118,22 @@ export function ConfirmButton({ label, confirmLabel, onConfirm, disabled }: {
   );
 }
 
-export function Empty({ title, hint, mood = 'sleepy' }: { title: string; hint?: string; mood?: FrogMood }) {
+/** 列表行里的小号版本：文字按钮，点一下变成红色的"确定…"。 */
+export function InlineConfirm({ label, confirmLabel, onConfirm, disabled }: {
+  label: string; confirmLabel: string; onConfirm: () => void; disabled?: boolean;
+}) {
+  const [armed, setArmed] = useArmed();
+  return armed ? (
+    <button type="button" className="link small danger" disabled={disabled} onClick={() => { setArmed(false); onConfirm(); }}>{confirmLabel}</button>
+  ) : (
+    <button type="button" className="link small" disabled={disabled} onClick={() => setArmed(true)}>{label}</button>
+  );
+}
+
+export function Empty({ title, hint, scene }: { title: string; hint?: string; scene: FrogScene }) {
   return (
     <div className="empty">
-      <Frog mood={mood} size={92} />
+      <FrogIcon scene={scene} size={46} />
       <p className="empty-title">{title}</p>
       {hint && <p className="muted small">{hint}</p>}
     </div>
@@ -138,15 +180,19 @@ export async function copyText(text: string): Promise<boolean> {
     // 退回下面的办法
   }
   const ta = document.createElement('textarea');
+  const previousFocus = document.activeElement;
   ta.value = text;
   ta.setAttribute('readonly', '');
   ta.style.position = 'fixed';
   ta.style.opacity = '0';
   document.body.appendChild(ta);
+  ta.focus({ preventScroll: true });
   ta.select();
+  ta.setSelectionRange(0, text.length);
   let ok = false;
   try { ok = document.execCommand('copy'); } catch { ok = false; }
   ta.remove();
+  if (previousFocus instanceof HTMLElement) previousFocus.focus({ preventScroll: true });
   return ok;
 }
 

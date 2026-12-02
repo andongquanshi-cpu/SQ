@@ -29,6 +29,9 @@ export function importLegacyJson(db: DatabaseSync, file: string, at: string): vo
     user.run(m.id, m.name, m.pinSalt, m.pinHash, m.joinedAt);
     member.run(d.trip.id, m.id, m.joinedAt);
   }
+  q(`UPDATE rooms SET owner_id = (
+    SELECT user_id FROM room_members WHERE room_id = ? ORDER BY joined_at, user_id LIMIT 1
+  ) WHERE id = ?`).run(d.trip.id, d.trip.id);
 
   // 已登录的手机不用重新登录。
   const memberIds = new Set(d.members.map((m) => m.id));

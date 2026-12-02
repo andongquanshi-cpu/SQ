@@ -134,4 +134,26 @@ export const MIGRATIONS: string[] = [
   ) STRICT;
   CREATE INDEX repayments_by_room ON repayments(room_id);
   `,
+  `
+  ALTER TABLE rooms ADD COLUMN owner_id TEXT REFERENCES users(id);
+  ALTER TABLE rooms ADD COLUMN capacity INTEGER NOT NULL DEFAULT 2 CHECK (capacity BETWEEN 1 AND 4);
+  ALTER TABLE rooms ADD COLUMN archived_at TEXT;
+
+  UPDATE rooms SET owner_id = (
+    SELECT user_id FROM room_members WHERE room_id = rooms.id ORDER BY joined_at, user_id LIMIT 1
+  );
+  CREATE UNIQUE INDEX rooms_by_invite_code ON rooms(invite_code);
+  CREATE INDEX active_rooms_by_owner ON rooms(owner_id) WHERE archived_at IS NULL;
+  CREATE INDEX memberships_by_user ON room_members(user_id);
+  `,
+  `
+  CREATE TABLE ledger_attachments (
+    id           TEXT PRIMARY KEY,
+    expense_id   TEXT UNIQUE REFERENCES expenses(id),
+    repayment_id TEXT UNIQUE REFERENCES repayments(id),
+    uploader_id  TEXT NOT NULL REFERENCES users(id),
+    file_key     TEXT NOT NULL UNIQUE,
+    CHECK ((expense_id IS NULL) <> (repayment_id IS NULL))
+  ) STRICT;
+  `,
 ];

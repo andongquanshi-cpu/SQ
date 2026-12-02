@@ -1,0 +1,188 @@
+<style>
+  #birthday-mystery-box {
+    --box-ink: var(--foreground, #2e2237);
+    --box-quiet: var(--muted-foreground, #6e6177);
+    --box-plum: color-mix(in srgb, var(--purple, #7953a5) 48%, #311d49);
+    --box-lilac: color-mix(in srgb, var(--purple, #7953a5) 55%, #d8c1e8);
+    --box-gold: color-mix(in srgb, var(--yellow, #e7b34e) 35%, #e8bb76);
+    display: grid;
+    justify-items: center;
+    gap: 1rem;
+    padding-block: 1rem 1.5rem;
+    color: var(--box-ink);
+    text-align: center;
+  }
+  #birthday-mystery-box .gift-scene {
+    position: relative;
+    isolation: isolate;
+    width: min(100%, 29rem);
+    height: clamp(12rem, 42vw, 16rem);
+    background: radial-gradient(ellipse at 50% 58%, color-mix(in srgb, var(--box-lilac) 23%, transparent), transparent 65%);
+  }
+  #birthday-mystery-box .gift-scene::before,
+  #birthday-mystery-box .gift-scene::after {
+    content: '';
+    position: absolute;
+    inset: 7% 21%;
+    border: 1px solid color-mix(in srgb, var(--box-lilac) 35%, transparent);
+    border-radius: 50%;
+    transform: rotate(-22deg);
+  }
+  #birthday-mystery-box .gift-scene::after {
+    inset: 16% 13%;
+    transform: rotate(19deg);
+    border-style: dashed;
+  }
+  #birthday-mystery-box .parcel {
+    position: absolute;
+    z-index: 2;
+    left: 50%;
+    bottom: 15%;
+    width: 8rem;
+    height: 5rem;
+    transform: translateX(-50%);
+  }
+  #birthday-mystery-box .parcel-base,
+  #birthday-mystery-box .parcel-lid {
+    position: absolute;
+    background: linear-gradient(108deg, var(--box-plum), color-mix(in srgb, var(--box-plum) 62%, var(--box-lilac)) 72%, var(--box-plum));
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--box-lilac) 70%, transparent);
+  }
+  #birthday-mystery-box .parcel-base {
+    inset: .75rem .32rem 0;
+    border-radius: .1rem .1rem .5rem .5rem;
+    z-index: 2;
+  }
+  #birthday-mystery-box .parcel-lid {
+    inset: 0 0 auto;
+    z-index: 3;
+    height: 1.35rem;
+    border-radius: .25rem;
+    transform-origin: 10% 65%;
+    transition: transform 650ms cubic-bezier(.2,.75,.3,1);
+  }
+  #birthday-mystery-box .parcel-base::before,
+  #birthday-mystery-box .parcel-lid::before {
+    content: '';
+    position: absolute;
+    inset: 0 calc(50% - .62rem);
+    background: linear-gradient(90deg, var(--box-gold), color-mix(in srgb, var(--box-gold) 55%, #fff2ca) 60%, var(--box-gold));
+  }
+  #birthday-mystery-box .bow {
+    position: absolute;
+    left: calc(50% - .31rem);
+    top: -.35rem;
+    width: .62rem;
+    height: .52rem;
+    border-radius: 50%;
+    background: var(--box-gold);
+  }
+  #birthday-mystery-box .bow::before,
+  #birthday-mystery-box .bow::after {
+    content: '';
+    position: absolute;
+    bottom: .16rem;
+    right: .08rem;
+    width: 1.24rem;
+    height: .69rem;
+    border: .16rem solid var(--box-gold);
+    border-radius: 70% 50% 65% 35%;
+    transform: rotate(28deg);
+  }
+  #birthday-mystery-box .bow::after {
+    right: auto;
+    left: .08rem;
+    transform: scaleX(-1) rotate(28deg);
+  }
+  #birthday-mystery-box .gift-star,
+  #birthday-mystery-box .gift-spark {
+    position: absolute;
+    width: var(--spark-size, .7rem);
+    aspect-ratio: 1;
+    background: var(--box-gold);
+    clip-path: polygon(50% 0%, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0% 50%, 38% 38%);
+  }
+  #birthday-mystery-box .gift-star {
+    --spark-size: 4.8rem;
+    z-index: 1;
+    left: 50%;
+    bottom: .65rem;
+    transform: translateX(-50%) scale(.3);
+    opacity: 0;
+    background: linear-gradient(137deg, #fff3ca 14%, var(--box-gold) 62%, #bb7839);
+    transition: transform 780ms cubic-bezier(.16,1,.3,1) 110ms, opacity 380ms ease 110ms;
+  }
+  #birthday-mystery-box .gift-spark { z-index: 1; transition: transform 680ms ease, opacity 680ms ease; }
+  #birthday-mystery-box .gift-spark:nth-child(1) { left: 28%; top: 35%; }
+  #birthday-mystery-box .gift-spark:nth-child(2) { right: 27%; top: 24%; --spark-size: 1rem; }
+  #birthday-mystery-box .gift-spark:nth-child(3) { right: 19%; top: 59%; --spark-size: .4rem; }
+  #birthday-mystery-box .gift-spark:nth-child(4) { left: 35%; top: 17%; --spark-size: .4rem; }
+  #birthday-mystery-box[data-open='true'] .parcel-lid { transform: translate(-1.65rem, -.82rem) rotate(-27deg); }
+  #birthday-mystery-box[data-open='true'] .gift-star { transform: translate(-50%, -4.65rem) scale(1) rotate(-8deg); opacity: 1; }
+  #birthday-mystery-box[data-open='true'] .gift-spark:nth-child(odd) { transform: translate(-.8rem, -.6rem) scale(1.2); }
+  #birthday-mystery-box[data-open='true'] .gift-spark:nth-child(even) { transform: translate(.7rem, -.75rem) scale(1.25); }
+  #birthday-mystery-box .gift-message { display: grid; justify-items: center; gap: .55rem; padding-inline: 1rem; }
+  #birthday-mystery-box .gift-message h2 { margin: 0; }
+  #birthday-mystery-box .gift-message p { margin: 0; color: var(--box-quiet); }
+  #birthday-mystery-box .gift-message [hidden],
+  #birthday-mystery-box [hidden] { display: none; }
+  #birthday-mystery-box .gift-note:not([hidden]) { animation: birthday-note-arrive 420ms ease-out both; }
+  @keyframes birthday-note-arrive {
+    from { transform: translateY(.45rem); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #birthday-mystery-box *, #birthday-mystery-box .gift-note:not([hidden]) { transition: none; animation: none; }
+  }
+</style>
+
+<section id="birthday-mystery-box" lang="zh-CN" aria-label="神秘礼盒" data-open="false">
+  <div class="gift-scene" aria-hidden="true">
+    <span class="gift-spark"></span>
+    <span class="gift-spark"></span>
+    <span class="gift-spark"></span>
+    <span class="gift-spark"></span>
+    <div class="parcel">
+      <div class="parcel-base"></div>
+      <div class="gift-star"></div>
+      <div class="parcel-lid"><div class="bow"></div></div>
+    </div>
+  </div>
+  <div class="gift-message" aria-live="polite" aria-atomic="true">
+    <h2 data-gift-title>给你的神秘礼盒</h2>
+    <p class="gift-note" id="birthday-gift-note" hidden>你把一句生日快乐送给我。<br>我把今晚最亮的那一小会儿留给你。<br>以后哪天你回得很晚，抬头看看。<br>还亮着的那一颗，就当是我给你留的灯。</p>
+  </div>
+  <button class="btn btn-primary" type="button" aria-controls="birthday-gift-note" aria-expanded="false">拆开礼盒</button>
+</section>
+
+<script>
+  (() => {
+    const gift = document.getElementById('birthday-mystery-box');
+    const button = gift.querySelector('button');
+    const title = gift.querySelector('[data-gift-title]');
+    const note = gift.querySelector('.gift-note');
+
+    function render(isOpen) {
+      gift.dataset.open = String(isOpen);
+      title.textContent = isOpen ? '你拆到了一颗「等你」星' : '给你的神秘礼盒';
+      note.hidden = !isOpen;
+      button.setAttribute('aria-expanded', String(isOpen));
+      button.textContent = isOpen ? '合上礼盒' : '拆开礼盒';
+    }
+
+    function restore(state) {
+      const isOpen = state?.privateContent?.isOpen;
+      if (typeof isOpen === 'boolean') render(isOpen);
+    }
+
+    restore(window.openai?.widgetState);
+    window.addEventListener('openai:set_globals', (event) => {
+      restore(event.detail?.globals?.widgetState);
+    });
+    button.addEventListener('click', () => {
+      const isOpen = gift.dataset.open !== 'true';
+      render(isOpen);
+      window.openai?.setWidgetState?.({ privateContent: { isOpen } })?.catch(() => {});
+    });
+  })();
+</script>

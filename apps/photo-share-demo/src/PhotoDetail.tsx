@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { api, ApiFailure, newId } from './api.ts';
+import { roomApi, photoUrl, ApiFailure, newId } from './api.ts';
+import { LIMITS } from '../shared/limits.ts';
 import type { Photo, TripSnapshot } from '../shared/types.ts';
 
 interface Props {
@@ -28,6 +29,9 @@ export function PhotoDetail({ photo, snap, nameOf, refresh, onClose }: Props) {
 
   const notes = snap.notes.filter((n) => n.photoId === photo.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const mine = photo.uploaderId === snap.me.id;
+  const archived = Boolean(snap.trip.archivedAt);
+  const api = roomApi(snap.trip.id);
+  const image = photoUrl(snap.trip.id, photo.id);
 
   const act = async (fn: () => Promise<unknown>): Promise<boolean> => {
     setBusy(true);
@@ -91,7 +95,7 @@ export function PhotoDetail({ photo, snap, nameOf, refresh, onClose }: Props) {
   };
 
   const removePhoto = async () => {
-    if (!confirm('删除这张照片？对方也会看不到。')) return;
+    if (!confirm('删除这张照片？其他成员也会看不到。')) return;
     if (await act(() => api.deletePhoto(photo.id))) onClose();
   };
 
@@ -99,11 +103,11 @@ export function PhotoDetail({ photo, snap, nameOf, refresh, onClose }: Props) {
     <div className="sheet" role="dialog" aria-modal="true">
       <header className="bar">
         <button className="link" onClick={onClose}>‹ 返回</button>
-        {mine && <button className="link danger" onClick={removePhoto} disabled={busy}>删除照片</button>}
+        {!archived && mine && <button className="link danger" onClick={removePhoto} disabled={busy}>删除照片</button>}
       </header>
 
-      <a href={`/api/photos/${photo.id}`} target="_blank" rel="noreferrer" className="full">
-        <img src={`/api/photos/${photo.id}`} alt={photo.location || '照片'} width={photo.width} height={photo.height} />
+      <a href={image} target="_blank" rel="noreferrer" className="full">
+        <img src={image} alt={photo.location || '照片'} width={photo.width} height={photo.height} />
       </a>
       <p className="muted small">{nameOf(photo.uploaderId)} 上传于 {fmt(photo.createdAt)} · 点图片看原图</p>
 
@@ -111,9 +115,9 @@ export function PhotoDetail({ photo, snap, nameOf, refresh, onClose }: Props) {
 
       <section>
         <h2>地点</h2>
-        {editingLoc ? (
+        {!archived && editingLoc ? (
           <form className="row" onSubmit={saveLoc}>
-            <input value={locText} onChange={(e) => setLocText(e.target.value)} maxLength={60} placeholder="例如：野泽温泉 大汤" autoFocus />
+            <input value={locText} onChange={(e) => setLocText(e.target.value)} maxLength={LIMITS.photoLocation} placeholder="例如：野泽温泉 大汤" autoFocus />
             <button className="btn primary" disabled={busy}>保存</button>
             <button type="button" className="link" onClick={() => { setEditingLoc(false); setNotice(''); }}>取消</button>
           </form>
@@ -121,10 +125,10 @@ export function PhotoDetail({ photo, snap, nameOf, refresh, onClose }: Props) {
           <div className="row">
             <span>{photo.location ? `📍 ${photo.location}` : <span className="muted">还没填</span>}</span>
             {photo.locationUpdatedBy && <span className="muted small">（{nameOf(photo.locationUpdatedBy)} 填写）</span>}
-            <button className="link" onClick={startEditLoc}>{photo.location ? '修改' : '添加'}</button>
+            {!archived && <button className="link" onClick={startEditLoc}>{photo.location ? '修改' : '添加'}</button>}
           </div>
         )}
-        {notice && <p className="notice small">{notice}</p>}
+        {!archived && notice && <p className="notice small">{notice}</p>}
       </section>
 
       <section>
@@ -133,15 +137,15 @@ export function PhotoDetail({ photo, snap, nameOf, refresh, onClose }: Props) {
           {photo.tags.map((t) => (
             <span key={t.text} className="tag" title={`${nameOf(t.addedBy)} 添加`}>
               #{t.text}
-              <button className="link small" aria-label={`移除标签 ${t.text}`} disabled={busy}
-                onClick={() => act(() => api.removeTag(photo.id, t.text))}>×</button>
+              {!archived && <button className="link small" aria-label={`移除标签 ${t.text}`} disabled={busy}
+                onClick={() => act(() => api.removeTag(photo.id, t.text))}>×</button>}
             </span>
           ))}
         </div>
-        <form className="row" onSubmit={submitTag}>
-          <input value={tagText} onChange={(e) => setTagText(e.target.value)} maxLength={20} placeholder="加标签，例如：温泉" />
+        {!archived && <form className="row" onSubmit={submitTag}>
+          <input value={tagText} onChange={(e) => setTagText(e.target.value)} maxLength={LIMITS.photoTag} placeholder="加标签，例如：温泉" />
           <button className="btn" disabled={busy || !tagText.trim()}>添加</button>
-        </form>
+        </form>}
       </section>
 
       <section>
@@ -152,7 +156,7 @@ export function PhotoDetail({ photo, snap, nameOf, refresh, onClose }: Props) {
             <li key={n.id}>
               <div className="muted small">
                 {nameOf(n.authorId)} · {fmt(n.createdAt)}
-                {n.authorId === snap.me.id && (
+                {!archived && n.authorId === snap.me.id && (
                   <button className="link small" disabled={busy} onClick={() => act(() => api.deleteNote(n.id))}>删除</button>
                 )}
               </div>
@@ -160,10 +164,10 @@ export function PhotoDetail({ photo, snap, nameOf, refresh, onClose }: Props) {
             </li>
           ))}
         </ul>
-        <form className="col" onSubmit={submitNote}>
-          <textarea value={noteText} onChange={(e) => setNoteText(e.target.value)} maxLength={500} rows={3} placeholder="写点什么…" />
+        {!archived && <form className="col" onSubmit={submitNote}>
+          <textarea value={noteText} onChange={(e) => setNoteText(e.target.value)} maxLength={LIMITS.photoNote} rows={3} placeholder="写点什么…" />
           <button className="btn primary" disabled={busy || !noteText.trim()}>{busy ? '提交中…' : '添加备注'}</button>
-        </form>
+        </form>}
       </section>
     </div>
   );

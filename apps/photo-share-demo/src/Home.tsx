@@ -1,31 +1,39 @@
-// 首页：两个快捷按钮"写计划"和"记一笔"
-import { Frog } from './ui.tsx';
-import { defaultPlanDay, defaultExpenseDay } from './trip.ts';
+// 首页：旅行概览和常用操作。
+import { FrogIcon } from './ui.tsx';
 import type { TripSnapshot } from '../shared/types.ts';
 
-export function Home({ snap, onAddPlan, onAddExpense }: {
+export function Home({ snap, onAddPlan, onAddExpense, onInvite }: {
   snap: TripSnapshot;
-  onAddPlan: (day: number) => void;
-  onAddExpense: (day: number) => void;
+  onAddPlan: () => void;
+  onAddExpense: () => void;
+  onInvite: () => void;
 }) {
-  return (
-    <div className="page home">
-      <div className="home-frog">
-        <Frog mood="cheer" size={120} />
-      </div>
-      <h2 className="home-title">{snap.trip.name}</h2>
-      <p className="muted">{snap.trip.destination || '准备出发'}</p>
+  const { trip } = snap;
+  const archived = Boolean(trip.archivedAt);
 
-      <div className="home-actions">
-        <button className="home-btn" onClick={() => onAddPlan(defaultPlanDay(snap.trip))}>
-          <span className="home-btn-icon">📝</span>
-          <span className="home-btn-label">写计划</span>
-        </button>
-        <button className="home-btn" onClick={() => onAddExpense(defaultExpenseDay(snap.trip))}>
-          <span className="home-btn-icon">💰</span>
-          <span className="home-btn-label">记一笔</span>
-        </button>
+  return (
+    <main className="page home">
+      <div className="home-cover">
+        <h2 className="home-title">
+          <FrogIcon scene={archived ? 'rest' : 'depart'} size={44} />
+          <span>{trip.name}</span>
+        </h2>
+        <p className="muted">{trip.destination || '准备出发'}</p>
       </div>
+
+      {!archived && (
+        <div className="home-actions">
+          <button type="button" className="home-btn" onClick={onAddPlan}>
+            <FrogIcon scene="map" />写计划
+          </button>
+          <button type="button" className="home-btn" onClick={onAddExpense}>
+            <FrogIcon scene="receipt" />记一笔
+          </button>
+        </div>
+      )}
+      {!archived && trip.ownerId === snap.me.id && trip.inviteCode && (
+        <button type="button" className="btn home-invite" onClick={onInvite}>邀请同行</button>
+      )}
 
       <div className="home-stats">
         <div className="stat-item">
@@ -41,6 +49,6 @@ export function Home({ snap, onAddPlan, onAddExpense }: {
           <span className="stat-label">账目</span>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

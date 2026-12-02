@@ -6,6 +6,7 @@ export const DATA_DIR = process.env.DATA_DIR
   ? path.resolve(process.env.DATA_DIR)
   : path.resolve(import.meta.dirname, '..', 'data');
 export const PHOTO_DIR = path.join(DATA_DIR, 'photos');
+export const LEDGER_ATTACHMENT_DIR = path.join(DATA_DIR, 'ledger-attachments');
 export const DB_FILE = path.join(DATA_DIR, 'trip.db');
 /** 换成 SQLite 之前的数据文件。数据库还没有房间时导入一次，之后不再读取，文件保留不动。 */
 export const LEGACY_JSON = path.join(DATA_DIR, 'db.json');

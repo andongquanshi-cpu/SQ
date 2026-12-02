@@ -9,6 +9,7 @@
     "build": "tsc && vite build",
     "start": "node server/main.ts",
     "backup": "node server/backup.ts",
+    "test": "node --test test/rooms.test.ts",
     "typecheck": "tsc"
   },
   "devDependencies": {

@@ -39,4 +39,4 @@ ssh $Server $remote
 if ($LASTEXITCODE -ne 0) { throw '服务器上的步骤失败，看上面的输出' }
 
 Remove-Item $Archive
-Write-Host '== 完成。邀请码在上面日志里的“邀请码:”一行。'
+Write-Host '== 完成。房主可在旅行本设置中查看邀请码。'

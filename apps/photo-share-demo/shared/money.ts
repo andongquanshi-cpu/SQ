@@ -18,13 +18,12 @@ export function toCnyFen(currency: Currency, amount: number, rateMicro: number):
   return currency === 'CNY' ? amount : Math.round((amount * rateMicro) / 10_000);
 }
 
-/** 平分。除不尽多出来的 1 分由付款人承担。 */
-export function equalShares(totalFen: number, payerId: string, memberIds: string[]): Record<string, number> {
-  const base = Math.floor(totalFen / memberIds.length);
-  const shares: Record<string, number> = {};
-  for (const id of memberIds) shares[id] = base;
-  const extraTo = memberIds.includes(payerId) ? payerId : memberIds[0];
-  shares[extraTo] += totalFen - base * memberIds.length;
+/** 名单按加入顺序排列。尾差由参与分摊的付款人承担，代付时由最早加入的参与人承担。 */
+function equalShares(totalFen: number, payerId: string, participantIds: string[]): Record<string, number> {
+  const base = Math.floor(totalFen / participantIds.length);
+  const shares = Object.fromEntries(participantIds.map((id) => [id, base]));
+  const extraTo = participantIds.includes(payerId) ? payerId : participantIds[0];
+  shares[extraTo] += totalFen % participantIds.length;
   return shares;
 }
 
@@ -33,22 +32,27 @@ export type ShareResult = { ok: true; shares: Record<string, number> } | { ok: f
 /** 按分摊方式算出每个人承担多少分。合计一定等于 totalFen，否则返回错误。 */
 export function computeShares(split: SplitInput, totalFen: number, payerId: string, memberIds: string[]): ShareResult {
   if (memberIds.length === 0) return { ok: false, error: '房间里还没有成员' };
-  if (split.mode === 'equal') return { ok: true, shares: equalShares(totalFen, payerId, memberIds) };
+  if (split.mode === 'equal') {
+    const selected = new Set(split.participantIds);
+    if (selected.size === 0) return { ok: false, error: '至少选择一位平分成员' };
+    if (selected.size !== split.participantIds.length || split.participantIds.some((id) => !memberIds.includes(id))) {
+      return { ok: false, error: '平分成员不对，请重新选择' };
+    }
+    return { ok: true, shares: equalShares(totalFen, payerId, memberIds.filter((id) => selected.has(id))) };
+  }
   if (split.mode === 'one') {
     if (!memberIds.includes(split.userId)) return { ok: false, error: '承担的人不在这个房间' };
-    return { ok: true, shares: Object.fromEntries(memberIds.map((id) => [id, id === split.userId ? totalFen : 0])) };
+    return { ok: true, shares: { [split.userId]: totalFen } };
   }
-  if (Object.keys(split.shares).some((id) => !memberIds.includes(id))) return { ok: false, error: '承担的人不在这个房间' };
-  const shares: Record<string, number> = {};
+  const amounts = Object.entries(split.shares);
+  if (amounts.some(([id]) => !memberIds.includes(id))) return { ok: false, error: '承担的人不在这个房间' };
   let sum = 0;
-  for (const id of memberIds) {
-    const v = split.shares[id];
-    if (typeof v !== 'number' || !Number.isInteger(v) || v < 0) return { ok: false, error: '每个人承担的金额要填对' };
-    shares[id] = v;
-    sum += v;
+  for (const [, fen] of amounts) {
+    if (!Number.isSafeInteger(fen) || fen < 0) return { ok: false, error: '每个人承担的金额要填对' };
+    sum += fen;
   }
-  if (sum !== totalFen) return { ok: false, error: `两人承担的合计要等于 ${formatFen(totalFen)}` };
-  return { ok: true, shares };
+  if (sum !== totalFen) return { ok: false, error: `分摊金额合计要等于 ${formatFen(totalFen)}` };
+  return { ok: true, shares: Object.fromEntries(amounts) };
 }
 
 /**
@@ -69,6 +73,28 @@ export function computeLedger(expenses: Expense[], repayments: Repayment[], memb
     add(r.toId, -r.amountFen);
   }
   return { totalFen, balances };
+}
+
+export type RepaymentSuggestion = Pick<Repayment, 'fromId' | 'toId' | 'amountFen'>;
+
+/** 按房间成员顺序配对每位应付和应收成员，生成这次计算的建议。 */
+export function suggestRepayments(netAmounts: Ledger['balances'], memberIds: string[]): RepaymentSuggestion[] {
+  const balances = memberIds.map((id) => ({ id, fen: netAmounts[id] ?? 0 }));
+  const debtors = balances.filter(({ fen }) => fen < 0);
+  const creditors = balances.filter(({ fen }) => fen > 0);
+  const suggestions: RepaymentSuggestion[] = [];
+  let creditorIndex = 0;
+  for (const debtor of debtors) {
+    while (debtor.fen < 0 && creditorIndex < creditors.length) {
+      const creditor = creditors[creditorIndex];
+      const amountFen = Math.min(-debtor.fen, creditor.fen);
+      suggestions.push({ fromId: debtor.id, toId: creditor.id, amountFen });
+      debtor.fen += amountFen;
+      creditor.fen -= amountFen;
+      if (creditor.fen === 0) creditorIndex += 1;
+    }
+  }
+  return suggestions;
 }
 
 /** 12345 分 → "¥123.45"，12300 分 → "¥123"。 */

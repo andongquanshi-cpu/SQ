@@ -26,7 +26,7 @@ p { margin: 0; }
 .notice { background: var(--warn-bg); padding: 8px 10px; border-radius: 8px; margin-top: 8px; }
 .center { padding: 48px 16px; text-align: center; display: grid; gap: 12px; justify-items: center; }
 
-input, textarea {
+input, textarea, select {
   font: inherit; font-size: 16px; /* 小于 16px 时 iPhone 会自动放大页面 */
   width: 100%; padding: 10px 12px; border: 1px solid var(--line);
   border-radius: 10px; background: var(--card); color: var(--text);
@@ -57,6 +57,33 @@ textarea { resize: vertical; }
 /* 登录 */
 .login { max-width: 420px; margin: 0 auto; padding: 48px 16px; display: grid; gap: 14px; }
 .login label { display: grid; gap: 6px; font-size: 0.9rem; }
+.register-methods { border: 0; margin: 0; min-width: 0; padding: 0; display: grid; gap: 8px; }
+.register-methods legend { font-size: 0.9rem; margin-bottom: 6px; padding: 0; }
+.login .register-method {
+  grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px 10px; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--card); cursor: pointer;
+}
+.register-method:has(input:checked) { border-color: var(--accent); background: #e4f1ee; }
+.register-method input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.register-method .muted { grid-column: 2; }
+
+/* 我的旅行本 */
+.trip-list { display: grid; gap: 24px; padding: 20px 16px; }
+.trip-list-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.trip-cards { display: grid; gap: 8px; }
+.trip-card {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%;
+  padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card);
+  color: var(--text); text-align: left; font: inherit; cursor: pointer;
+}
+.trip-card-name { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.trip-card > .small { flex-shrink: 0; }
+.trip-capacity { border: 0; padding: 0; min-width: 0; }
+.trip-capacity legend { margin-bottom: 6px; padding: 0; }
+.trip-archive-notice { margin: 12px 16px; }
+.trip-quota-notice { font-size: 0.85rem; }
+.trip-archive-actions { display: grid; gap: 8px; margin-top: 24px; }
+.trip-archive-actions .row { justify-content: flex-end; }
 
 /* 相册 */
 .app { max-width: 720px; margin: 0 auto; padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
@@ -66,6 +93,18 @@ textarea { resize: vertical; }
   background: rgba(246, 244, 239, 0.94); border-bottom: 1px solid var(--line);
 }
 .bar-right { display: flex; align-items: center; gap: 8px; }
+.trip-navigation { position: sticky; top: 0; z-index: 2; background: var(--bg); }
+.trip-navigation .bar { position: static; background: var(--bg); }
+.trip-navigation .bar > .link { min-height: 44px; flex: none; }
+.trip-navigation .bar-right { flex: none; gap: 4px; }
+.trip-navigation .bar-center { flex: 1; min-width: 0; }
+.room-title, .room-destination { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-title { font-weight: 600; }
+.room-destination { font-size: 0.82rem; color: var(--muted); }
+.bar-btn {
+  min-width: 42px; min-height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--card); color: var(--text); cursor: pointer; font: inherit;
+}
 .sync { font-size: 0.75rem; padding: 2px 8px; border-radius: 99px; background: #e4f1ee; color: var(--accent); }
 .sync.reconnecting { background: var(--warn-bg); color: #8a5a00; }
 .sync.offline { background: #f6e1de; color: var(--danger); }
@@ -98,8 +137,12 @@ textarea { resize: vertical; }
 }
 
 /* 照片详情：盖在相册上面的整页 */
-.sheet { position: fixed; inset: 0; z-index: 5; overflow-y: auto; background: var(--bg); padding-bottom: calc(32px + env(safe-area-inset-bottom)); }
-.sheet > :not(.bar) { margin-left: 16px; margin-right: 16px; }
+.sheet {
+  position: fixed; inset: 0; z-index: 5; overflow-y: auto; overscroll-behavior: contain;
+  scroll-padding-top: calc(76px + env(safe-area-inset-top)); background: var(--bg);
+  padding-bottom: calc(32px + env(safe-area-inset-bottom));
+}
+.sheet > :not(.bar, .sheet-head, .sheet-body) { margin-left: 16px; margin-right: 16px; }
 .sheet .full { display: block; margin-top: 12px; }
 .sheet .full img { width: 100%; height: auto; max-height: 70vh; object-fit: contain; background: #000; border-radius: 10px; }
 .sheet > p.small { margin-top: 6px; }
@@ -115,7 +158,7 @@ textarea { resize: vertical; }
 
 /* 页面和标签栏 */
 .page { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
-.tabs { display: flex; border-bottom: 1px solid var(--line); background: var(--bg); position: sticky; top: 0; z-index: 2; }
+.tabs { display: flex; border-bottom: 1px solid var(--line); background: var(--bg); }
 .tabs button { flex: 1; padding: 12px 8px; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; }
 .tabs button.active { color: var(--accent); border-bottom: 2px solid var(--accent); }
 
@@ -139,16 +182,20 @@ textarea { resize: vertical; }
 /* 表单 */
 .field { display: grid; gap: 6px; margin-top: 16px; }
 .field > span { font-size: 0.9rem; font-weight: 500; }
-.field.req > span::after { content: ' *'; color: var(--danger); }
-.sheet-head { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 3; }
-.sheet-head h2 { flex: 1; text-align: center; }
+.field.req > span:first-child::after { content: ' *'; color: var(--danger); }
+.sheet-head { display: flex; align-items: center; gap: 8px; padding: calc(12px + env(safe-area-inset-top)) 16px 12px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 3; }
+.sheet-head h2 { flex: 1; min-width: 0; margin: 0; text-align: center; }
 .sheet-action { min-width: 48px; text-align: right; }
 .sheet-body { padding: 16px; }
+.field-error, .form-error { color: var(--danger); font-size: 0.85rem; }
+.form-error { margin-bottom: 8px; }
+.form-conflict { display: grid; gap: 8px; margin: 0 0 14px; padding: 10px 12px; border-radius: 10px; background: var(--warn-bg); }
+.field [aria-invalid="true"] { border-color: var(--danger); }
 
 /* Pills 单选按钮组 */
 .pills { display: flex; flex-wrap: wrap; gap: 8px; }
 .pills button { padding: 6px 14px; border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: var(--text); font: inherit; cursor: pointer; }
-.pills button[aria-checked="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.pills button[aria-checked="true"], .pills button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
 
 /* 确认按钮 */
 .btn.wide { width: 100%; }
@@ -160,13 +207,6 @@ textarea { resize: vertical; }
 /* 空状态 */
 .empty { padding: 64px 16px; text-align: center; }
 .empty-title { font-size: 1rem; margin-top: 16px; color: var(--muted); }
-
-/* 蛙蛙 */
-.frog { display: block; margin: 0 auto; }
-.frog-body { fill: #a8bdb5; stroke: #24302e; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-.frog-line { fill: none; stroke: #24302e; stroke-width: 2.5; stroke-linecap: round; }
-.frog-ink { fill: #24302e; }
-.frog-blush { fill: #d9a6a0; opacity: 0.6; }
 
 /* 头像 */
 .av { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; background: var(--line); color: var(--text); font-size: 0.9rem; font-weight: 500; }
@@ -188,12 +228,22 @@ textarea { resize: vertical; }
 .expense-main { flex: 1; min-width: 0; }
 .expense-name { display: block; font-size: 1rem; }
 .expense-amount { font-size: 1.1rem; font-weight: 600; flex-shrink: 0; }
+.expense-values { display: grid; gap: 2px; flex: none; text-align: right; }
+.expense-detail-total { display: grid; gap: 3px; margin: 10px 0 14px; }
+.expense-detail-total .expense-amount { font-size: 1.5rem; }
 
 /* 还款记录 */
 .repayment-section { margin: 24px 16px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
 .section-title { font-size: 0.9rem; margin: 0 0 12px; color: var(--muted); font-weight: 500; }
-.repayment-item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.repayment-intro { margin-bottom: 8px; }
+.repayment-item { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .repayment-item:last-child { border-bottom: 0; }
+.repayment-right { display: flex; align-items: center; gap: 4px; }
+.repayment-error { flex-basis: 100%; }
+.ledger-image-preview { display: block; width: fit-content; max-width: 100%; }
+.ledger-image-preview img { display: block; max-width: 100%; max-height: 230px; border: 1px solid var(--line); border-radius: 10px; }
+.ledger-image-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ledger-image-file { min-width: 0; overflow-wrap: anywhere; }
 
 /* 自定义分摊 */
 .custom-split { display: grid; gap: 12px; margin-top: 12px; }
@@ -204,19 +254,6 @@ textarea { resize: vertical; }
 /* 还款弹层 */
 .repay-info { text-align: center; padding: 24px 0; }
 
-/* 首页 */
-.home { display: flex; flex-direction: column; align-items: center; padding: 48px 16px 32px; }
-.home-frog { margin-bottom: 24px; }
-.home-title { font-size: 1.5rem; margin: 0; }
-.home-actions { display: flex; gap: 16px; margin: 32px 0; }
-.home-btn { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 24px 32px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); cursor: pointer; min-width: 120px; }
-.home-btn-icon { font-size: 2rem; }
-.home-btn-label { font-size: 1rem; }
-.home-stats { display: flex; gap: 24px; margin-top: 32px; }
-.stat-item { display: flex; flex-direction: column; align-items: center; }
-.stat-num { font-size: 1.8rem; font-weight: 600; color: var(--accent); }
-.stat-label { font-size: 0.85rem; color: var(--muted); margin-top: 4px; }
-
 /* 个人和房间设置 */
 .profile-header { text-align: center; padding: 32px 0; }
 .settings-list { margin-top: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
@@ -224,3 +261,5 @@ textarea { resize: vertical; }
 .settings-item:last-child { border-bottom: 0; }
 .settings-item.link.danger { color: var(--danger); justify-content: center; }
 .member-item { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+.invite-code { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.invite-code .invite-code-value { flex: 1; min-width: 100px; max-width: 160px; font-variant-numeric: tabular-nums; letter-spacing: 0.08em; }

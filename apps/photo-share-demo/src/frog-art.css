@@ -1,0 +1,14 @@
+.frog-icon {
+  display: inline-block;
+  flex: none;
+  aspect-ratio: 45 / 38;
+  vertical-align: middle;
+  background-image: url('./assets/frog-icons.png');
+  background-size: 300% 200%;
+  background-repeat: no-repeat;
+}
+
+.diary-icon {
+  flex: none;
+  vertical-align: -0.18em;
+}
