@@ -3,7 +3,8 @@ import type { Account, RoomSummary } from '../shared/types.ts';
 import { LIMITS } from '../shared/limits.ts';
 import { api, ApiFailure, newId } from './api.ts';
 import { Profile } from './Profile.tsx';
-import { errorText, Pills, Sheet, useAction } from './ui.tsx';
+import { DiaryIcon, errorText, FrogIcon, Pills, Sheet, useAction } from './ui.tsx';
+import './trips-index.css';
 
 type Action = 'create' | 'join';
 type Rooms = { kind: 'loading' } | { kind: 'ready'; items: RoomSummary[] } | { kind: 'error'; message: string };
@@ -37,16 +38,23 @@ export function MyTrips({ account, onOpen, onSignedOut }: {
   const quotaReached = owned >= 3;
 
   return (
-    <div className="app">
-      <header className="bar">
-        <h1>我的旅行本</h1>
-        <button type="button" className="link" onClick={() => setShowProfile(true)}>我的账号</button>
+    <div className="app journal-surface trips-index">
+      <header className="bar trips-index-bar">
+        <h1><FrogIcon scene="depart" size={40} />我的旅行本</h1>
+        <button type="button" className="link trips-account" onClick={() => setShowProfile(true)}>
+          <span className="bar-btn journal-round-button" aria-hidden="true"><DiaryIcon name="person" /></span>
+          我的账号
+        </button>
       </header>
       <main className="trip-list">
-        <div className="row">
-          <button type="button" className="btn primary" disabled={rooms.kind !== 'ready' || quotaReached}
-            aria-describedby={quotaReached ? 'trip-quota-notice' : undefined} onClick={() => setAction('create')}>新建旅行本</button>
-          <button type="button" className="btn" onClick={() => setAction('join')}>凭邀请码加入</button>
+        <div className="trip-list-actions">
+          <button type="button" className="btn primary trip-list-action" disabled={rooms.kind !== 'ready' || quotaReached}
+            aria-describedby={quotaReached ? 'trip-quota-notice' : undefined} onClick={() => setAction('create')}>
+            <DiaryIcon name="plus" />新建旅行本
+          </button>
+          <button type="button" className="btn trip-list-action" onClick={() => setAction('join')}>
+            <DiaryIcon name="envelope" />凭邀请码加入
+          </button>
         </div>
         {quotaReached && <p className="notice small trip-quota-notice" id="trip-quota-notice" role="status">
           你已有 3 本进行中的自建旅行本。归档一本后即可新建或恢复。
@@ -63,8 +71,8 @@ export function MyTrips({ account, onOpen, onSignedOut }: {
         )}
         {rooms.kind === 'ready' && (
           <>
-            <TripGroup title="进行中" summary={`我创建的 ${owned}/3`} items={active} onOpen={onOpen} empty="还没有进行中的旅行本" />
-            <TripGroup title="已归档" items={archived} onOpen={onOpen} empty="归档的旅行本会显示在这里" />
+            <TripGroup title="进行中" summary={`我创建的 ${owned}/3`} items={active} onOpen={onOpen} empty="还没有进行中的旅行本" scene="map" />
+            <TripGroup title="已归档" items={archived} onOpen={onOpen} empty="归档的旅行本会显示在这里" scene="rest" />
           </>
         )}
       </main>
@@ -74,25 +82,32 @@ export function MyTrips({ account, onOpen, onSignedOut }: {
   );
 }
 
-function TripGroup({ title, summary, items, onOpen, empty }: {
+function TripGroup({ title, summary, items, onOpen, empty, scene }: {
   title: string;
   summary?: string;
   items: RoomSummary[];
   onOpen: (roomId: string) => void;
   empty: string;
+  scene: 'map' | 'rest';
 }) {
   return (
-    <section>
-      <h2 className="trip-list-heading">{title}{summary && <span className="muted small">{summary}</span>}</h2>
-      {items.length === 0 && <p className="muted">{empty}</p>}
+    <section className="trip-group">
+      <h2 className="trip-list-heading">
+        <span className="trip-group-tab">{title}</span>
+        {summary && <span className="muted small">{summary}</span>}
+      </h2>
+      {items.length === 0 && <p className="trip-group-empty muted"><FrogIcon scene={scene} size={34} />{empty}</p>}
       <div className="trip-cards">
         {items.map((room) => (
           <button type="button" key={room.id} className="trip-card" onClick={() => onOpen(room.id)}>
             <span className="trip-card-name">
               <strong>{room.name}</strong>
-              {room.destination && <span className="muted small">{room.destination}</span>}
+              <span className="trip-card-details muted small">
+                {room.destination && <span>{room.destination}</span>}
+                <span className="trip-card-seats">{room.role === 'owner' ? '房主' : '成员'} · {room.memberCount}/{room.capacity} 人</span>
+              </span>
             </span>
-            <span className="muted small">{room.role === 'owner' ? '房主' : '成员'} · {room.memberCount}/{room.capacity} 人</span>
+            <DiaryIcon name="arrow" size={17} />
           </button>
         ))}
       </div>
@@ -131,8 +146,8 @@ function RoomAction({ action, onOpen, onClose, onSignedOut }: {
   };
 
   return (
-    <Sheet title={title} onBack={() => { if (!busy) onClose(); }} backLabel="取消">
-      <form onSubmit={submit}>
+    <Sheet className="journal-sheet" title={title} onBack={() => { if (!busy) onClose(); }} backLabel="取消">
+      <form className="trip-room-form" onSubmit={submit}>
         <label className="field req">
           <span>{creating ? '旅行本名称' : '房间邀请码'}</span>
           <input value={text} onChange={(e) => setText(e.target.value)} disabled={busy}

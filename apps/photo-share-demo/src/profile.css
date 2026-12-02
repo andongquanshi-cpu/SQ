@@ -1,0 +1,66 @@
+.account-tag {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 94px;
+  padding: 12px 12px 12px 16px;
+  border: 1px solid var(--text);
+  border-radius: 5px 8px 6px 4px / 8px 4px 8px 6px;
+}
+.account-tag .av {
+  width: 40px;
+  height: 40px;
+  border-radius: 48% 53% 46% 52%;
+  font: 500 1.25rem var(--journal-serif);
+}
+.account-tag h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font: 500 clamp(1.3rem, 5.6vw, 1.75rem)/1.4 var(--journal-serif);
+}
+.account-tag-stub {
+  display: grid;
+  align-self: stretch;
+  place-items: center;
+  padding-left: 12px;
+  border-left: 1px dashed #a3a3a3;
+}
+
+.account-edit {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  min-height: 54px;
+  margin-top: 24px;
+  padding: 8px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.account-edit:disabled { opacity: 0.5; cursor: default; }
+.account-sheet .account-logout {
+  min-height: 44px;
+  margin-top: 20px;
+  padding: 4px;
+  font-size: 0.875rem;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (hover: hover) {
+  .account-edit:not(:disabled):hover { background: #f6f6f6; }
+}
+
+.account-pin .field:first-child { margin-top: 0; }
+.account-pin .field + .field { margin-top: 22px; }
+.account-pin .field input {
+  min-height: 46px;
+  border-color: #777;
+  border-radius: 5px 7px 5px 6px;
+}
+.account-pin-note { margin-top: 22px; }
+.account-sheet > .sheet-body > .error { margin: 12px 0 0; }

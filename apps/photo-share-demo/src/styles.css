@@ -92,15 +92,6 @@ textarea { resize: vertical; }
   gap: 12px; padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
   background: rgba(246, 244, 239, 0.94); border-bottom: 1px solid var(--line);
 }
-.bar-right { display: flex; align-items: center; gap: 8px; }
-.trip-navigation { position: sticky; top: 0; z-index: 2; background: var(--bg); }
-.trip-navigation .bar { position: static; background: var(--bg); }
-.trip-navigation .bar > .link { min-height: 44px; flex: none; }
-.trip-navigation .bar-right { flex: none; gap: 4px; }
-.trip-navigation .bar-center { flex: 1; min-width: 0; }
-.room-title, .room-destination { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.room-title { font-weight: 600; }
-.room-destination { font-size: 0.82rem; color: var(--muted); }
 .bar-btn {
   min-width: 42px; min-height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 10px;
   background: var(--card); color: var(--text); cursor: pointer; font: inherit;
@@ -255,7 +246,6 @@ textarea { resize: vertical; }
 .repay-info { text-align: center; padding: 24px 0; }
 
 /* 个人和房间设置 */
-.profile-header { text-align: center; padding: 32px 0; }
 .settings-list { margin-top: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .settings-item { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border: 0; background: none; width: 100%; text-align: left; cursor: pointer; border-bottom: 1px solid var(--line); }
 .settings-item:last-child { border-bottom: 0; }

@@ -126,18 +126,22 @@ export function Album({ initial, onBack, onSignedOut }: { initial: TripSnapshot;
   };
 
   return (
-    <div className="app travel-book">
+    <div className="app journal-surface travel-book">
       <div className="trip-navigation">
-        <header className="bar">
-          <button type="button" className="link" onClick={backToTrips}>‹ 旅行本</button>
-          <div className="bar-center">
-            <div className="room-title" title={snap.trip.name}>{snap.trip.name}</div>
-            {snap.trip.destination && <div className="room-destination" title={snap.trip.destination}>{snap.trip.destination}</div>}
-            <span className={`sync ${sync}`}>{SYNC_LABEL[sync]}</span>
+        <header className="room-masthead">
+          <div className="room-toolbar">
+            <button type="button" className="link room-back" onClick={backToTrips}>‹ 旅行本</button>
+            <span className={`sync ${sync}`} role="status">{SYNC_LABEL[sync]}</span>
+            <div className="room-tools">
+              <button type="button" className="bar-btn journal-round-button" onClick={() => setShowProfile(true)} aria-label="我的账号"><DiaryIcon name="person" /></button>
+              <button type="button" className="bar-btn journal-round-button" onClick={() => setShowRoom(true)} aria-label="房间信息"><DiaryIcon name="settings" /></button>
+            </div>
           </div>
-          <div className="bar-right">
-            <button className="bar-btn" onClick={() => setShowProfile(true)} aria-label="我的账号"><DiaryIcon name="person" /></button>
-            <button className="bar-btn" onClick={() => setShowRoom(true)} aria-label="房间信息"><DiaryIcon name="settings" /></button>
+          <div className="room-caption">
+            <span className="room-title">{snap.trip.name}</span>
+            {snap.trip.destination && <span className="room-location">
+              <DiaryIcon name="pin" size={14} /><span className="room-destination">{snap.trip.destination}</span>
+            </span>}
           </div>
         </header>
 
@@ -145,7 +149,7 @@ export function Album({ initial, onBack, onSignedOut }: { initial: TripSnapshot;
           {TABS.map(({ id, title, icon }) => (
             <button type="button" key={id} className={tab === id ? 'active' : ''}
               aria-current={tab === id ? 'page' : undefined} onClick={() => goTab(id)}>
-              <FrogIcon scene={icon} />{title}
+              <FrogIcon scene={icon} /><span className="tab-label">{title}</span>
             </button>
           ))}
         </nav>

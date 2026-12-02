@@ -1,8 +1,9 @@
 // 个人页：改 PIN、退出登录
 import { useState } from 'react';
 import { api } from './api.ts';
-import { Sheet, useAction, Avatar } from './ui.tsx';
+import { Avatar, DiaryIcon, FrogIcon, Sheet, useAction } from './ui.tsx';
 import type { Account } from '../shared/types.ts';
+import './profile.css';
 
 export function Profile({ account, onClose, onSignedOut }: {
   account: Account;
@@ -17,21 +18,19 @@ export function Profile({ account, onClose, onSignedOut }: {
   };
 
   return (
-    <Sheet title="我的" onBack={onClose}>
-      <div className="profile-header">
-        <Avatar name={account.name} me />
-        <h2 style={{ marginTop: 12 }}>{account.name}</h2>
+    <Sheet title="我的账号" onBack={onClose} className="journal-sheet account-sheet">
+      <div className="account-tag">
+        <span aria-hidden="true"><Avatar name={account.name} me /></span>
+        <h2>{account.name}</h2>
+        <span className="account-tag-stub"><FrogIcon scene="idle" size={38} /></span>
       </div>
 
-      <div className="settings-list">
-        <button className="settings-item" disabled={busy} onClick={() => setChangingPin(true)}>
-          <span>修改 PIN</span>
-          <span className="muted">›</span>
-        </button>
-        <button className="settings-item link danger" disabled={busy} onClick={logout}>
-          退出登录
-        </button>
-      </div>
+      <button type="button" className="account-edit" disabled={busy} onClick={() => setChangingPin(true)}>
+        <span>修改 PIN</span><DiaryIcon name="arrow" />
+      </button>
+      <button type="button" className="link danger account-logout" disabled={busy} onClick={logout}>
+        退出登录
+      </button>
 
       {error && <p className="error" role="alert">{error}</p>}
       {changingPin && <ChangePinSheet onClose={() => setChangingPin(false)} />}
@@ -54,8 +53,8 @@ function ChangePinSheet({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Sheet title="修改 PIN" onBack={onClose} backLabel="取消" action={
-      <button className="link" disabled={busy} onClick={save}>保存</button>
+    <Sheet className="journal-sheet account-sheet account-pin" title="修改 PIN" onBack={onClose} backLabel="取消" action={
+      <button type="button" className="link" disabled={busy} onClick={save}>保存</button>
     } z={6}>
       <label className="field req">
         <span>现在的 PIN</span>
@@ -67,9 +66,9 @@ function ChangePinSheet({ onClose }: { onClose: () => void }) {
         <input type="password" inputMode="numeric" pattern="[0-9]*" value={newPin} onChange={(e) => setNewPin(e.target.value)} maxLength={8} />
       </label>
 
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
 
-      <p className="muted small" style={{ marginTop: 16 }}>
+      <p className="muted small account-pin-note">
         改完后已经登录的设备不会退出，下次登录时用新 PIN。
       </p>
     </Sheet>

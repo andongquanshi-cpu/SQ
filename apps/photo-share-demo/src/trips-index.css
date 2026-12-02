@@ -1,0 +1,82 @@
+.app.trips-index {
+  max-width: 560px;
+  padding-bottom: calc(32px + env(safe-area-inset-bottom));
+}
+.trips-index .trips-index-bar {
+  position: sticky; padding: calc(18px + env(safe-area-inset-top)) var(--gutter) 12px;
+  background: var(--card); border: 0;
+}
+.trips-index-bar::after {
+  content: ''; position: absolute; inset: auto var(--gutter) 0; height: 3px; pointer-events: none;
+  border-bottom: 1px solid #707070; border-radius: 0 0 55% 20%;
+}
+.trips-index-bar h1 {
+  display: flex; align-items: center; gap: 8px;
+  font: 500 clamp(1.4rem, 6vw, 1.75rem)/1.3 var(--journal-serif);
+}
+.trips-index-bar .trips-account {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0;
+  color: var(--text); font-size: 0.875rem;
+}
+.trips-account .journal-round-button { pointer-events: none; }
+
+.trips-index .trip-list { gap: 30px; padding: 24px var(--gutter); }
+.trip-list-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.trip-list-actions .trip-list-action, .trip-room-form .btn.primary {
+  display: inline-flex; justify-content: center; align-items: center; gap: 7px; min-height: 46px;
+  padding: 8px 7px; font-size: 0.9375rem; color: var(--text); background: var(--card);
+  border: 1px solid currentColor; border-radius: 4px 6px 3px 5px;
+}
+.trip-list-actions .trip-list-action.primary, .trip-room-form .btn.primary {
+  color: #fff; background: var(--text); border-color: var(--text);
+  box-shadow: 1px 2px 0 -1px var(--card), 1px 3px 0 -1px var(--text);
+}
+.trip-list-action:active:enabled, .trip-room-form .btn.primary:active:enabled { transform: translateY(1px); }
+.trips-index .trip-quota-notice { margin: -10px 0 0; }
+.trips-index .trip-list-heading {
+  position: relative; align-items: center; gap: 12px; margin: 0 0 12px;
+  border-bottom: 1px solid #808080;
+}
+.trip-group-tab {
+  display: inline-block; position: relative; top: 1px; padding: 4px 14px 5px;
+  border: 1px solid #808080; border-bottom: 1px solid var(--card); background: var(--card);
+  border-radius: 6px 10px 0 0; font-size: 0.9375rem; font-weight: 600;
+}
+.trip-list-heading .small { font-weight: 400; font-variant-numeric: tabular-nums; }
+.trips-index .trip-cards { gap: 10px; }
+.trips-index .trip-card {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px;
+  position: relative; min-height: 66px; padding: 12px 14px 12px 21px;
+  border: 1px solid #a3a3a3; border-radius: 3px 7px 6px 3px;
+}
+.trips-index .trip-card::before {
+  content: ''; position: absolute; inset: 0 auto 0 6px;
+  width: 1px; border-left: 1px solid #a3a3a3; border-radius: 42%; pointer-events: none;
+}
+.trips-index .trip-card-name { gap: 4px; }
+.trip-card-name strong { font-weight: 550; line-height: 1.4; }
+.trip-card-details { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; }
+.trip-card-details > span { max-width: 100%; overflow-wrap: anywhere; }
+.trip-card-seats { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.trip-group-empty { display: flex; align-items: center; gap: 10px; padding: 5px 2px; font-size: 0.875rem; }
+.trip-room-form { display: grid; gap: 24px; }
+.trip-room-form .field { margin: 0; }
+.trip-room-form .trip-capacity { display: block; }
+.trip-room-form .trip-capacity legend { margin-bottom: 8px; }
+.trip-room-form .pills { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.trip-room-form .pills button {
+  min-height: 44px; padding: 5px 4px; border-radius: 3px 5px 4px 6px;
+}
+.trip-room-form .pills button[aria-checked="true"] {
+  border-color: var(--text); background: var(--marker); color: var(--text); font-weight: 600;
+}
+.trip-room-form .trip-capacity p { margin-top: 8px; }
+.trip-room-form input { border: 1px solid #808080; border-radius: 4px 6px 5px 4px; }
+.trip-room-form .btn.primary { justify-self: start; min-width: 6.5rem; }
+@media (hover: hover) {
+  .trips-index .trip-card:hover, .trip-list-action:not(.primary):hover { background: #f6f6f4; }
+  .trips-account:hover { text-decoration: underline; text-underline-offset: 3px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trip-list-action:active:enabled, .trip-room-form .btn.primary:active:enabled { transform: none; }
+}

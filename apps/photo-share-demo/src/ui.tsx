@@ -30,6 +30,9 @@ const diaryIconPaths = {
     <circle cx="12.1" cy="12.7" r="2.6" />
   </>,
   plus: <path d="m12 5-.1 14M5 12.1l14-.1" />,
+  arrow: <path d="M3.5 12.8q6-1.2 16-1M14 6.7l6.2 5.1-5.5 6" />,
+  envelope: <path d="M2.5 5.5q8-.7 19 .2l-.7 13-18.2-.3ZM3.6 6.4l8.3 7 8.5-6.9" />,
+  pin: <><path d="M19 9.7c0 4.7-5.7 10.1-7.1 11.2C10.3 19.5 5 14.4 5 9.7a7 7 0 0 1 14 0Z" /><circle cx="12" cy="9.6" r="2.2" /></>,
 };
 
 export function DiaryIcon({ name, size = 18 }: { name: keyof typeof diaryIconPaths; size?: number }) {
@@ -46,11 +49,11 @@ export function Avatar({ name, me, empty }: { name?: string; me?: boolean; empty
 }
 
 /** 盖住整个屏幕的一页：详情、编辑都用它。左上角返回，右上角可以放一个操作。 */
-export function Sheet({ title, onBack, backLabel = '返回', action, children, z }: {
-  title: string; onBack: () => void; backLabel?: string; action?: ReactNode; children: ReactNode; z?: number;
+export function Sheet({ title, onBack, backLabel = '返回', action, children, z, className }: {
+  title: string; onBack: () => void; backLabel?: string; action?: ReactNode; children: ReactNode; z?: number; className?: string;
 }) {
   return (
-    <div className="sheet" role="dialog" aria-modal="true" aria-label={title} style={z ? { zIndex: z } : undefined}>
+    <div className={className ? `sheet ${className}` : 'sheet'} role="dialog" aria-modal="true" aria-label={title} style={z ? { zIndex: z } : undefined}>
       <header className="sheet-head">
         <button type="button" className="link" onClick={onBack}>‹ {backLabel}</button>
         <h2>{title}</h2>

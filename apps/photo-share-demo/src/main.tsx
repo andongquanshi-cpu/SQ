@@ -7,6 +7,7 @@ import { MyTrips } from './MyTrips.tsx';
 import { useUpdateCheck } from './useUpdateCheck.ts';
 import type { Account, TripSnapshot } from '../shared/types.ts';
 import './styles.css';
+import './journal-surface.css';
 
 type Boot = { kind: 'loading' } | { kind: 'signedOut' } | { kind: 'error'; message: string } |
   { kind: 'ready'; account: Account; initialRoom: string | null };
