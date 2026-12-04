@@ -94,12 +94,12 @@ export interface RoomRow {
 export function room(roomId: string): RoomRow {
   const r = one<RoomRow>(`SELECT id, version, owner_id AS ownerId, capacity, archived_at AS archivedAt
     FROM rooms WHERE id = ?`, roomId);
-  if (!r) throw new HttpError(404, 'not_found', '找不到旅行本');
+  if (!r) throw new HttpError(404, 'not_found', '找不到这趟旅行');
   return r;
 }
 
 export function requireWritableRoom(roomId: string): void {
-  if (room(roomId).archivedAt !== null) throw new HttpError(409, 'conflict', '旅行本已归档，只能查看');
+  if (room(roomId).archivedAt !== null) throw new HttpError(409, 'conflict', '这趟旅行已归档，只能查看');
 }
 
 // ---- 变化通知 ----

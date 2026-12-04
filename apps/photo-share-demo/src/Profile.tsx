@@ -1,7 +1,9 @@
 // 个人页：改 PIN、退出登录
 import { useState } from 'react';
 import { api } from './api.ts';
-import { Avatar, DiaryIcon, FrogIcon, Sheet, useAction } from './ui.tsx';
+import { DiaryIcon, FrogIcon, Sheet, useAction } from './ui.tsx';
+import { TokoPostmark } from './TokoPostmark.tsx';
+import wordmark from './assets/tokotoko.svg';
 import type { Account } from '../shared/types.ts';
 import './profile.css';
 
@@ -19,11 +21,23 @@ export function Profile({ account, onClose, onSignedOut }: {
 
   return (
     <Sheet title="我的账号" onBack={onClose} className="journal-sheet account-sheet">
-      <div className="account-tag">
-        <span aria-hidden="true"><Avatar name={account.name} me /></span>
-        <h2>{account.name}</h2>
-        <span className="account-tag-stub"><FrogIcon scene="idle" size={38} /></span>
-      </div>
+      <section className="travel-pass" aria-label="TokoTOko 旅行证">
+        <div className="pass-header">
+          <img src={wordmark} width={108} height={28} alt="TokoTOko" />
+          <span>旅行证 <small lang="en">TRAVEL PASS</small></span>
+        </div>
+        <div className="pass-holder">
+          <span className="account-tag-stub"><FrogIcon scene="idle" size={58} /></span>
+          <div className="pass-name">
+            <span>旅行人</span>
+            <h2>{account.name}</h2>
+          </div>
+        </div>
+        <div className="pass-bottom" aria-hidden="true">
+          <span>TokoTOko Travel Club</span>
+          <TokoPostmark />
+        </div>
+      </section>
 
       <button type="button" className="account-edit" disabled={busy} onClick={() => setChangingPin(true)}>
         <span>修改 PIN</span><DiaryIcon name="arrow" />

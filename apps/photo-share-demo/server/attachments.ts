@@ -4,19 +4,21 @@ import { LEDGER_ATTACHMENT_DIR } from './paths.ts';
 import { one, run, commit, randomId, requireWritableRoom } from './store.ts';
 import { HttpError } from './http.ts';
 import { checkId } from './input.ts';
+import { discardThumbnail } from './thumbnails.ts';
 import type { LedgerAttachment, LedgerEntryKind } from '../shared/types.ts';
 
 interface AttachmentFile extends LedgerAttachment {
   fileKey: string;
 }
 
-function getEntryAttachment(roomId: string, kind: LedgerEntryKind, entryId: string): AttachmentFile | null {
+function getEntryAttachment(roomId: string, kind: LedgerEntryKind, entryId: string, userId: string): AttachmentFile | null {
   const table = kind === 'expenses' ? 'expenses' : 'repayments';
   const entryColumn = kind === 'expenses' ? 'expense_id' : 'repayment_id';
+  const party = kind === 'repayments' ? ' AND ? IN (e.from_id, e.to_id)' : '';
   const row = one<{ id: string | null; uploaderId: string | null; fileKey: string | null }>(`
     SELECT a.id, a.uploader_id AS uploaderId, a.file_key AS fileKey
       FROM ${table} AS e LEFT JOIN ledger_attachments AS a ON a.${entryColumn} = e.id
-     WHERE e.id = ? AND e.room_id = ? AND e.deleted = 0`, checkId(entryId), roomId);
+     WHERE e.id = ? AND e.room_id = ? AND e.deleted = 0${party}`, checkId(entryId), roomId, ...(party ? [userId] : []));
   if (!row) throw new HttpError(404, 'not_found', '找不到这笔账目或还款');
   return row.id && row.uploaderId && row.fileKey ? { id: row.id, uploaderId: row.uploaderId, fileKey: row.fileKey } : null;
 }
@@ -33,17 +35,18 @@ function removeFile(file: string): void {
   }
 }
 
-export async function readAttachment(roomId: string, kind: LedgerEntryKind, entryId: string, version: string | null): Promise<Buffer> {
-  const attachment = getEntryAttachment(roomId, kind, entryId);
+function removeImage(key: string): void {
+  const file = imagePath(key);
+  removeFile(file);
+  void discardThumbnail(file).catch(error => console.warn('清理账本缩略图失败', error));
+}
+
+export function requireAttachment(roomId: string, kind: LedgerEntryKind, entryId: string, version: string | null, userId: string): string {
+  const attachment = getEntryAttachment(roomId, kind, entryId, userId);
   if (!attachment || (version !== null && version !== attachment.id)) {
     throw new HttpError(404, 'not_found', '图片不存在');
   }
-  try {
-    return await fs.promises.readFile(imagePath(attachment.fileKey));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new HttpError(404, 'not_found', '图片不存在');
-    throw error;
-  }
+  return imagePath(attachment.fileKey);
 }
 
 function checkUploader(attachment: AttachmentFile, userId: string): void {
@@ -59,7 +62,7 @@ export function saveAttachment(
   const id = checkId(uploadId);
   const base = expectedId ? checkId(expectedId) : null;
   requireWritableRoom(roomId);
-  const current = getEntryAttachment(roomId, kind, entryId);
+  const current = getEntryAttachment(roomId, kind, entryId, userId);
   if (current?.id === id) {
     checkUploader(current, userId);
     return { id, uploaderId: userId };
@@ -75,7 +78,7 @@ export function saveAttachment(
   let previousFileKey: string | undefined;
   try {
     commit(roomId, () => {
-      const saved = getEntryAttachment(roomId, kind, entryId);
+      const saved = getEntryAttachment(roomId, kind, entryId, userId);
       if (saved) checkUploader(saved, userId);
       if (saved?.id === id) return; // 并发重试仍沿用已经保存的图片。
       if ((saved?.id ?? null) !== base) {
@@ -103,7 +106,7 @@ export function saveAttachment(
     if (wroteFile && !one('SELECT 1 FROM ledger_attachments WHERE file_key = ?', fileKey)) removeFile(file);
     throw error;
   }
-  if (previousFileKey) removeFile(imagePath(previousFileKey));
+  if (previousFileKey) removeImage(previousFileKey);
   return { id, uploaderId: userId };
 }
 
@@ -112,14 +115,14 @@ export function deleteAttachment(
 ): void {
   const id = checkId(expectedId);
   requireWritableRoom(roomId);
-  if (!getEntryAttachment(roomId, kind, entryId)) return;
+  if (!getEntryAttachment(roomId, kind, entryId, userId)) return;
   const removed = commit(roomId, () => {
-    const current = getEntryAttachment(roomId, kind, entryId);
+    const current = getEntryAttachment(roomId, kind, entryId, userId);
     if (!current) return null;
     checkUploader(current, userId);
     if (current.id !== id) throw new HttpError(409, 'conflict', '图片刚有变化，请刷新后重试');
     run('DELETE FROM ledger_attachments WHERE id = ?', id);
     return current.fileKey;
   });
-  if (removed) removeFile(imagePath(removed));
+  if (removed) removeImage(removed);
 }

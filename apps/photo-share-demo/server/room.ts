@@ -2,11 +2,12 @@
 import { randomInt } from 'node:crypto';
 import { one, all, run, commit, now, room, transaction } from './store.ts';
 import { HttpError } from './http.ts';
-import { text, int, checkId } from './input.ts';
+import { text, int, checkId, obj, oneOf } from './input.ts';
 import { isDateKey, MAX_DAYS } from '../shared/days.ts';
-import { MIN_RATE_MICRO, MAX_RATE_MICRO, rateToMicro } from '../shared/money.ts';
+import { CURRENCIES, rateToMicro, validRate } from '../shared/money.ts';
+import { referenceRates } from './rates.ts';
 import { LIMITS } from '../shared/limits.ts';
-import type { Member, RoomSummary, TripInfo } from '../shared/types.ts';
+import type { Currency, Member, RoomSummary, TripInfo } from '../shared/types.ts';
 
 const MAX_OWNED_ACTIVE_ROOMS = 3;
 
@@ -41,13 +42,13 @@ export function roomSummary(roomId: string, viewerId: string): RoomSummary | und
 function requireCreationSlot(ownerId: string): void {
   const { n } = one<{ n: number }>('SELECT count(*) AS n FROM rooms WHERE owner_id = ? AND archived_at IS NULL', ownerId)!;
   if (n >= MAX_OWNED_ACTIVE_ROOMS) {
-    throw new HttpError(409, 'conflict', '你已有 3 个进行中的自建旅行本，请先归档一个');
+    throw new HttpError(409, 'conflict', '你已有 3 趟进行中的自建旅行，请先归档一趟');
   }
 }
 
 export function createRoom(ownerId: string, body: Record<string, unknown>): RoomSummary {
   const id = checkId(body.id);
-  const name = text(body.name, LIMITS.roomName, '旅行本名称', true);
+  const name = text(body.name, LIMITS.roomName, '旅行名称', true);
   const capacity = int(body.capacity, 1, 4, '旅行人数（1–4 人）');
   return transaction(() => {
     const existing = one<{ ownerId: string | null }>('SELECT owner_id AS ownerId FROM rooms WHERE id = ?', id);
@@ -61,6 +62,7 @@ export function createRoom(ownerId: string, body: Record<string, unknown>): Room
     const at = now();
     run('INSERT INTO rooms (id, name, invite_code, created_at, owner_id, capacity) VALUES (?, ?, ?, ?, ?, ?)',
       id, name, inviteCode, at, ownerId, capacity);
+    saveCurrencySettings(id, body);
     run('INSERT INTO room_members (room_id, user_id, joined_at) VALUES (?, ?, ?)', id, ownerId, at);
     return roomSummary(id, ownerId)!;
   });
@@ -74,8 +76,8 @@ export function roomIdByInvite(code: string): string | undefined {
 export function addMember(roomId: string, userId: string): void {
   const r = room(roomId);
   if (roomSummary(roomId, userId)) return;
-  if (r.archivedAt !== null) throw new HttpError(409, 'conflict', '旅行本已归档，请联系房主恢复后再加入');
-  if (memberCount(roomId) >= r.capacity) throw new HttpError(409, 'trip_full', '这个旅行本已满员');
+  if (r.archivedAt !== null) throw new HttpError(409, 'conflict', '这趟旅行已归档，请联系房主恢复后再加入');
+  if (memberCount(roomId) >= r.capacity) throw new HttpError(409, 'trip_full', '这趟旅行已满员');
   if (r.ownerId === null) {
     requireCreationSlot(userId);
     run('UPDATE rooms SET owner_id = ? WHERE id = ?', userId, roomId);
@@ -85,21 +87,53 @@ export function addMember(roomId: string, userId: string): void {
 
 interface SettingsRow {
   id: string; name: string; destination: string; startDate: string | null; dayCount: number;
-  rateMicro: number; settingsVersion: number; inviteCode: string;
+  defaultCurrency: Currency; settingsVersion: number; inviteCode: string;
   ownerId: string | null; capacity: number; archivedAt: string | null;
 }
 
 export function tripInfo(roomId: string, viewerId?: string): TripInfo {
   const r = one<SettingsRow>(`SELECT id, name, destination, start_date AS startDate, day_count AS dayCount,
-    jpy_rate_micro AS rateMicro, settings_version AS settingsVersion, invite_code AS inviteCode,
+    default_currency AS defaultCurrency, settings_version AS settingsVersion, invite_code AS inviteCode,
     owner_id AS ownerId, capacity, archived_at AS archivedAt
     FROM rooms WHERE id = ?`, roomId)!;
+  const reference = referenceRates();
+  const rates = { ...reference.rates };
+  const fixedCurrencies: Currency[] = [];
+  for (const row of all<{ currency: Currency; rateMicro: number }>(
+    'SELECT currency, rate_micro AS rateMicro FROM room_rates WHERE room_id = ? ORDER BY currency', roomId)) {
+    rates[row.currency] = row.rateMicro / 1_000_000;
+    fixedCurrencies.push(row.currency);
+  }
   return {
     id: r.id, name: r.name, destination: r.destination, startDate: r.startDate, dayCount: r.dayCount,
-    jpyRate: r.rateMicro / 1_000_000, settingsVersion: r.settingsVersion, capacity: r.capacity,
+    defaultCurrency: r.defaultCurrency, rates, rateDate: reference.date, fixedCurrencies, jpyRate: rates.JPY,
+    settingsVersion: r.settingsVersion, capacity: r.capacity,
     ownerId: r.ownerId, archivedAt: r.archivedAt,
     inviteCode: r.ownerId === viewerId && r.archivedAt === null && memberCount(roomId) < r.capacity ? r.inviteCode : null,
   };
+}
+
+/** 随房间设置一同提交。旧客户端只传 jpyRate，保留未传的其他币种汇率。 */
+function saveCurrencySettings(roomId: string, body: Record<string, unknown>): void {
+  if (body.defaultCurrency !== undefined) {
+    const currency = oneOf(body.defaultCurrency, CURRENCIES, '默认币种');
+    run('UPDATE rooms SET default_currency = ? WHERE id = ?', currency, roomId);
+  }
+  const rates = body.rates !== undefined ? obj(body.rates, '参考汇率')
+    : body.jpyRate === undefined ? {} : { JPY: body.jpyRate };
+  for (const [key, rate] of Object.entries(rates)) {
+    const currency = oneOf(key, CURRENCIES, '汇率币种');
+    if (rate === null && body.rates !== undefined) {
+      run('DELETE FROM room_rates WHERE room_id = ? AND currency = ?', roomId, currency);
+      continue;
+    }
+    if (typeof rate !== 'number' || !validRate(currency, rate)) {
+      throw new HttpError(400, 'bad_request', `${currency} 参考汇率不对`);
+    }
+    if (currency === 'CNY') continue;
+    run(`INSERT INTO room_rates (room_id, currency, rate_micro) VALUES (?, ?, ?)
+      ON CONFLICT(room_id, currency) DO UPDATE SET rate_micro = excluded.rate_micro`, roomId, currency, rateToMicro(rate));
+  }
 }
 
 /** 行程或账目用到的最大天数。减少旅行天数时不能比它小，否则这些内容会看不到。 */
@@ -119,7 +153,7 @@ function requireOwner(roomId: string, viewerId: string) {
 export function updateRoom(roomId: string, body: Record<string, unknown>, viewerId: string): TripInfo {
   requireOwner(roomId, viewerId);
   if ('capacity' in body) throw new HttpError(400, 'bad_request', '旅行人数上限在创建后固定');
-  const name = text(body.name, LIMITS.roomName, '房间名', true);
+  const name = text(body.name, LIMITS.roomName, '旅行名称', true);
   const destination = text(body.destination, LIMITS.destination, '目的地');
   let startDate: string | null = null;
   if (body.startDate !== null && body.startDate !== undefined && body.startDate !== '') {
@@ -127,19 +161,16 @@ export function updateRoom(roomId: string, body: Record<string, unknown>, viewer
     startDate = body.startDate;
   }
   const dayCount = int(body.dayCount, 1, MAX_DAYS, `天数（1–${MAX_DAYS}）`);
-  const rateMicro = typeof body.jpyRate === 'number' && Number.isFinite(body.jpyRate) ? rateToMicro(body.jpyRate) : NaN;
-  if (!(rateMicro >= MIN_RATE_MICRO && rateMicro <= MAX_RATE_MICRO)) {
-    throw new HttpError(400, 'bad_request', '汇率要在 0.001 到 1 之间（1 日元换多少元）');
-  }
   commit(roomId, () => {
     const used = maxUsedDay(roomId);
     if (dayCount < used) {
       throw new HttpError(400, 'bad_request', `第 ${used} 天还有行程或账目。先把它们改到前面的日子，再减少天数`);
     }
-    const changed = run(`UPDATE rooms SET name = ?, destination = ?, start_date = ?, day_count = ?, jpy_rate_micro = ?,
+    const changed = run(`UPDATE rooms SET name = ?, destination = ?, start_date = ?, day_count = ?,
       settings_version = settings_version + 1 WHERE id = ? AND settings_version = ?`,
-      name, destination, startDate, dayCount, rateMicro, roomId, typeof body.baseVersion === 'number' ? body.baseVersion : -1);
+      name, destination, startDate, dayCount, roomId, typeof body.baseVersion === 'number' ? body.baseVersion : -1);
     if (changed === 0) throw new HttpError(409, 'conflict', '房间设置已更新，请重试', tripInfo(roomId, viewerId));
+    saveCurrencySettings(roomId, body);
   });
   return tripInfo(roomId, viewerId);
 }
@@ -152,7 +183,7 @@ export function archiveRoom(
       const current = room(roomId);
       if (current.archivedAt !== null) return;
       if (current.version !== body.baseVersion) {
-        throw new HttpError(409, 'conflict', '旅行本刚有更新，请查看最新内容后再归档');
+        throw new HttpError(409, 'conflict', '这趟旅行刚有更新，请查看最新内容后再归档');
       }
       if (body.ackUnsettled !== true && hasUnsettled()) {
         throw new HttpError(409, 'conflict', '还有未结清的账目，请确认是否继续归档');

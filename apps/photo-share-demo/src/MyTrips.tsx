@@ -3,7 +3,7 @@ import type { Account, RoomSummary } from '../shared/types.ts';
 import { LIMITS } from '../shared/limits.ts';
 import { api, ApiFailure, newId } from './api.ts';
 import { Profile } from './Profile.tsx';
-import { DiaryIcon, errorText, FrogIcon, Pills, Sheet, useAction } from './ui.tsx';
+import { DiaryIcon, errorText, FrogIcon, Pills, Sheet, TripFrog, useAction } from './ui.tsx';
 import './trips-index.css';
 
 type Action = 'create' | 'join';
@@ -20,13 +20,25 @@ export function MyTrips({ account, onOpen, onSignedOut }: {
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    const reload = () => {
+      if (document.visibilityState === 'visible') setAttempt(n => n + 1);
+    };
+    document.addEventListener('visibilitychange', reload);
+    window.addEventListener('online', reload);
+    return () => {
+      document.removeEventListener('visibilitychange', reload);
+      window.removeEventListener('online', reload);
+    };
+  }, []);
+
+  useEffect(() => {
     const request = new AbortController();
     api.rooms(request.signal).then((items) => {
       if (!request.signal.aborted) setRooms({ kind: 'ready', items });
     }).catch((e: unknown) => {
       if (request.signal.aborted) return;
       if (e instanceof ApiFailure && e.status === 401) onSignedOut();
-      else setRooms({ kind: 'error', message: errorText(e, '旅行本加载失败') });
+      else setRooms({ kind: 'error', message: errorText(e, '旅行加载失败') });
     });
     return () => request.abort();
   }, [attempt, onSignedOut]);
@@ -40,7 +52,7 @@ export function MyTrips({ account, onOpen, onSignedOut }: {
   return (
     <div className="app journal-surface trips-index">
       <header className="bar trips-index-bar">
-        <h1><FrogIcon scene="depart" size={40} />我的旅行本</h1>
+        <div className="trips-title"><TripFrog /><h1>我的旅行</h1></div>
         <button type="button" className="link trips-account" onClick={() => setShowProfile(true)}>
           <span className="bar-btn journal-round-button" aria-hidden="true"><DiaryIcon name="person" /></span>
           我的账号
@@ -48,16 +60,16 @@ export function MyTrips({ account, onOpen, onSignedOut }: {
       </header>
       <main className="trip-list">
         <div className="trip-list-actions">
-          <button type="button" className="btn primary trip-list-action" disabled={rooms.kind !== 'ready' || quotaReached}
+          <button type="button" className="btn primary journal-ink-button trip-list-action" disabled={rooms.kind !== 'ready' || quotaReached}
             aria-describedby={quotaReached ? 'trip-quota-notice' : undefined} onClick={() => setAction('create')}>
-            <DiaryIcon name="plus" />新建旅行本
+            <DiaryIcon name="plus" />新建旅行
           </button>
           <button type="button" className="btn trip-list-action" onClick={() => setAction('join')}>
             <DiaryIcon name="envelope" />凭邀请码加入
           </button>
         </div>
         {quotaReached && <p className="notice small trip-quota-notice" id="trip-quota-notice" role="status">
-          你已有 3 本进行中的自建旅行本。归档一本后即可新建或恢复。
+          你创建的 3 趟旅行都在进行中。先归档一趟，就能新建或恢复。
         </p>}
         {rooms.kind === 'loading' && <p className="muted" role="status">加载中…</p>}
         {rooms.kind === 'error' && (
@@ -71,8 +83,10 @@ export function MyTrips({ account, onOpen, onSignedOut }: {
         )}
         {rooms.kind === 'ready' && (
           <>
-            <TripGroup title="进行中" summary={`我创建的 ${owned}/3`} items={active} onOpen={onOpen} empty="还没有进行中的旅行本" scene="map" />
-            <TripGroup title="已归档" items={archived} onOpen={onOpen} empty="归档的旅行本会显示在这里" scene="rest" />
+            <TripGroup title="进行中" summary={`我创建的 ${owned}/3`} items={active} onOpen={onOpen}
+              scene="map" empty="暂无进行中的旅行" />
+            <TripGroup title="已归档" items={archived} onOpen={onOpen}
+              scene="rest" empty="暂无归档旅行" />
           </>
         )}
       </main>
@@ -96,7 +110,12 @@ function TripGroup({ title, summary, items, onOpen, empty, scene }: {
         <span className="trip-group-tab">{title}</span>
         {summary && <span className="muted small">{summary}</span>}
       </h2>
-      {items.length === 0 && <p className="trip-group-empty muted"><FrogIcon scene={scene} size={34} />{empty}</p>}
+      {items.length === 0 && (
+        <p className="trip-group-empty">
+          <FrogIcon scene={scene} size={48} />
+          <span>{empty}</span>
+        </p>
+      )}
       <div className="trip-cards">
         {items.map((room) => (
           <button type="button" key={room.id} className="trip-card" onClick={() => onOpen(room.id)}>
@@ -126,9 +145,9 @@ function RoomAction({ action, onOpen, onClose, onSignedOut }: {
   const [id] = useState(newId);
   const [text, setText] = useState('');
   const [capacity, setCapacity] = useState(2);
-  const { busy, error, run } = useAction();
+  const { busy, error, setError, run } = useAction();
   const creating = action === 'create';
-  const title = creating ? '新建旅行本' : '加入旅行本';
+  const title = creating ? '新建旅行' : '加入旅行';
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -149,19 +168,20 @@ function RoomAction({ action, onOpen, onClose, onSignedOut }: {
     <Sheet className="journal-sheet" title={title} onBack={() => { if (!busy) onClose(); }} backLabel="取消">
       <form className="trip-room-form" onSubmit={submit}>
         <label className="field req">
-          <span>{creating ? '旅行本名称' : '房间邀请码'}</span>
-          <input value={text} onChange={(e) => setText(e.target.value)} disabled={busy}
+          <span>{creating ? '旅行名称' : '房间邀请码'}</span>
+          <input value={text} onChange={(e) => { setText(e.target.value); setError(''); }} disabled={busy}
             maxLength={creating ? LIMITS.roomName : undefined} inputMode={creating ? undefined : 'numeric'} required />
         </label>
+        {!creating && <p className="muted small">邀请码由房主提供。</p>}
         {creating && (
           <fieldset className="field trip-capacity" disabled={busy}>
             <legend>旅行人数</legend>
             <Pills value={capacity} options={CAPACITIES} onChange={setCapacity} label="选择旅行人数" />
-            <p className="muted small">含房主，创建后固定。</p>
+            <p className="muted small">{capacity === 1 ? '单人旅行，创建后不能加人。' : '含房主，创建后固定。'}</p>
           </fieldset>
         )}
         {error && <p className="error" role="alert">{error}</p>}
-        <button type="submit" className="btn primary" disabled={busy || !text.trim()}>{busy ? '请稍候…' : creating ? '创建' : '加入'}</button>
+        <button type="submit" className="btn primary journal-ink-button" disabled={busy || !text.trim()}>{busy ? '请稍候…' : creating ? '创建' : '加入'}</button>
       </form>
     </Sheet>
   );

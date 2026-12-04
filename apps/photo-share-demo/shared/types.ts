@@ -1,5 +1,5 @@
 // 前后端共用的数据结构：服务端接口返回的就是这些。
-// 金额一律用整数存最小单位：人民币是"分"，日元是"元"。汇率指"1 日元 = 多少人民币元"。
+// 金额用整数存最小单位。汇率指 1 单位外币可兑换的人民币元数。
 
 export interface Account {
   id: string;
@@ -34,6 +34,10 @@ export interface TripInfo {
   dayCount: number;
   /** 记账时日元换人民币的默认汇率，例如 0.048。每笔费用另外保存自己用的汇率。 */
   jpyRate: number;
+  defaultCurrency: Currency;
+  rates: Record<Currency, number>;
+  rateDate: string;
+  fixedCurrencies: Currency[];
   /** 改房间设置时带上，用来发现两个人同时在改。 */
   settingsVersion: number;
   /** 进行中且还有空位时，只向房主显示。 */
@@ -65,6 +69,7 @@ export interface Photo {
   width: number;
   height: number;
   location: string;
+  rotation: number;
   locationVersion: number;
   locationUpdatedBy: string | null;
   tags: Tag[];
@@ -90,7 +95,8 @@ export interface PlanItem {
   updatedAt: string;
 }
 
-export type Currency = 'CNY' | 'JPY';
+export type Currency = 'CNY' | 'JPY' | 'KRW' | 'THB' | 'USD' | 'EUR' | 'HKD';
+export type RateSource = 'actual' | 'manual' | 'reference';
 export type SplitMode = 'equal' | 'one' | 'custom';
 export type LedgerEntryKind = 'expenses' | 'repayments';
 
@@ -109,8 +115,14 @@ export interface Expense {
   currency: Currency;
   /** 原币金额，最小单位：人民币是分，日元是元。 */
   amount: number;
-  /** 这一笔用的汇率（1 日元 = 多少元）。人民币费用是 1。 */
+  /** 记账时的折算率。人民币费用是 1。 */
   rate: number;
+  rateSource: RateSource;
+  /** 原币总额未单独填写，编辑时继续随明细合计。 */
+  derivedTotal: boolean;
+  splitCurrency: Currency;
+  /** 自定义外币分摊时保存小票明细，其他情况为 null。 */
+  originalShares: Record<string, number> | null;
   /** 换算成人民币后的金额，分。 */
   cnyFen: number;
   payerId: string;
@@ -138,7 +150,7 @@ export interface Repayment {
 export interface Ledger {
   /** 旅行总支出（不含还款），分。 */
   totalFen: number;
-  /** 每个成员的净额，分。正数表示别人还欠他钱，负数表示他还欠别人。所有人合计为 0。 */
+  /** 净额，单位为分，正数应收、负数应付。全房合计为 0，普通成员的快照仅包含本人。 */
   balances: Record<string, number>;
 }
 
@@ -150,7 +162,9 @@ export interface TripSnapshot {
   notes: Note[];
   plans: PlanItem[];
   expenses: Expense[];
+  /** 只包含当前成员作为付款人或收款人的记录及建议。 */
   repayments: Repayment[];
+  suggestions: Pick<Repayment, 'fromId' | 'toId' | 'amountFen'>[];
   ledger: Ledger;
   version: number;
 }
@@ -169,17 +183,19 @@ export interface PlanInput {
 export type SplitInput =
   | { mode: 'equal'; participantIds: string[] }
   | { mode: 'one'; userId: string }
-  | { mode: 'custom'; shares: Record<string, number> };
+  | { mode: 'custom'; currency?: Currency; shares: Record<string, number> };
 
 export interface ExpenseInput {
   day: number;
   name: string;
   category: string;
   currency: Currency;
-  /** 原币最小单位，正整数。 */
+  /** 原币最小单位，同币种自定义分摊时可传 0 由明细合计。 */
   amount: number;
-  /** 1 日元 = 多少元。人民币费用传 1。 */
+  /** 1 单位原币折合的人民币元数。 */
   rate: number;
+  paidFen?: number;
+  rateSource?: RateSource;
   payerId: string;
   split: SplitInput;
 }
@@ -190,6 +206,8 @@ export interface RoomSettingsInput {
   startDate: string | null;
   dayCount: number;
   jpyRate: number;
+  defaultCurrency?: Currency;
+  rates?: Partial<Record<Currency, number | null>>;
 }
 
 export interface ApiError {

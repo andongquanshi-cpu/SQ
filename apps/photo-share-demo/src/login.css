@@ -1,0 +1,45 @@
+.auth-page {
+  max-width: 448px; margin-inline: auto;
+  padding: calc(clamp(28px, 8vh, 76px) + env(safe-area-inset-top)) var(--gutter) calc(24px + env(safe-area-inset-bottom));
+}
+.auth-heading {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  gap: 8px; padding-block: 4px 18px;
+}
+.auth-heading::after {
+  content: ''; position: absolute; inset: auto 0 0; height: 3px;
+  border-bottom: 1px solid #707070; border-radius: 0 0 55% 20%;
+}
+.auth-heading h1 { min-width: 0; margin: 0; }
+.auth-heading h1 img { height: auto; }
+.login h2 { margin: 0; font-size: 1.125rem; }
+.login { display: grid; gap: 20px; padding-top: 26px; }
+.auth-field { display: grid; gap: 6px; min-width: 0; font-size: 0.9375rem; }
+.auth-field small { color: var(--muted); font-size: 0.8125rem; }
+.auth-field input {
+  min-height: 46px; border: 1px solid #777; border-radius: 4px 6px 5px 4px;
+}
+.register-methods { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.register-methods legend { margin-bottom: 7px; padding: 0; font-size: 0.9375rem; }
+.register-method {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px 10px;
+  padding: 9px 12px; border: 1px solid var(--line); border-radius: 4px 6px 5px 4px; cursor: pointer;
+}
+.register-method strong { justify-self: start; font-size: 0.875rem; font-weight: 550; }
+.register-method .muted { grid-column: 2; }
+.register-method input { width: 18px; height: 18px; margin: 0; accent-color: var(--text); }
+.register-method:has(input:checked) { border-color: var(--text); }
+.register-method:has(input:checked) strong {
+  background: linear-gradient(transparent 65%, var(--marker) 65% 92%, transparent 92%);
+}
+.login .auth-submit { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 48px; }
+.auth-submit::before { content: ''; }
+.auth-submit svg { justify-self: end; }
+.login .auth-switch {
+  display: inline-flex; justify-self: center; align-items: center; justify-content: center; gap: 7px;
+  min-height: 44px; margin-top: -8px; font-size: 0.875rem; white-space: normal;
+}
+.auth-switch span { text-decoration: underline; text-underline-offset: 4px; }
+@media (max-height: 640px) {
+  .auth-page { padding-top: calc(16px + env(safe-area-inset-top)); }
+}

@@ -21,6 +21,17 @@ export function FrogIcon({ scene, size = 38 }: { scene: FrogScene; size?: number
     style={{ width: size, backgroundPosition: frogPositions[scene] }} />;
 }
 
+/** 只在品牌入口播放，点青蛙可重播，其他页面的功能图标保持静止。 */
+export function TripFrog({ size = 40 }: { size?: number }) {
+  const [play, setPlay] = useState(0);
+  return (
+    <button className="trip-frog" type="button" aria-label="让小青蛙跳两步"
+      onClick={() => setPlay(n => n + 1)}>
+      <span className="trip-frog-step" key={play}><FrogIcon scene="depart" size={size} /></span>
+    </button>
+  );
+}
+
 const diaryIconPaths = {
   person: <>
     <path d="M15.5 8.1a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Zm-10 11c.3-3.4 2.8-5.1 6.5-5.1s6.2 1.8 6.6 5.1" />
@@ -133,12 +144,11 @@ export function InlineConfirm({ label, confirmLabel, onConfirm, disabled }: {
   );
 }
 
-export function Empty({ title, hint, scene }: { title: string; hint?: string; scene: FrogScene }) {
+export function Empty({ title, scene }: { title: string; scene: FrogScene }) {
   return (
-    <div className="empty">
-      <FrogIcon scene={scene} size={46} />
-      <p className="empty-title">{title}</p>
-      {hint && <p className="muted small">{hint}</p>}
+    <div className="toko-empty">
+      <FrogIcon scene={scene} size={72} />
+      <p>{title}</p>
     </div>
   );
 }

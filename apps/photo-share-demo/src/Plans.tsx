@@ -54,7 +54,7 @@ export function Plans({ snap, refresh, startAdding, selectedDay, onDayChange }: 
         ))}
       </div>
 
-      {items.length === 0 && <Empty title="还没有安排" hint={archived ? undefined : '可以先写一条计划'} scene="map" />}
+      {items.length === 0 && <Empty scene="map" title={day === 0 ? '暂无出发前安排' : '这天没有安排'} />}
 
       <div className="plan-list">
         {items.map((p) => (

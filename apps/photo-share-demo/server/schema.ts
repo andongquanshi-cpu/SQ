@@ -156,4 +156,44 @@ export const MIGRATIONS: string[] = [
     CHECK ((expense_id IS NULL) <> (repayment_id IS NULL))
   ) STRICT;
   `,
+  // 第 5 步：只替换带有旧币种限制的列，保留原表、分摊行、图片引用和历史人民币结算金额。
+  `
+  ALTER TABLE rooms ADD COLUMN default_currency TEXT NOT NULL DEFAULT 'JPY'
+    CHECK (default_currency IN ('CNY','JPY','KRW','THB','USD','EUR','HKD'));
+  -- 旧旅行本保留已设置的日元汇率。新旅行本默认使用自动参考汇率。
+  CREATE TABLE room_rates (
+    room_id    TEXT NOT NULL REFERENCES rooms(id),
+    currency   TEXT NOT NULL CHECK (currency IN ('JPY','KRW','THB','USD','EUR','HKD')),
+    rate_micro INTEGER NOT NULL CHECK (rate_micro > 0),
+    PRIMARY KEY (room_id, currency)
+  ) STRICT;
+  INSERT INTO room_rates (room_id, currency, rate_micro) SELECT id, 'JPY', jpy_rate_micro FROM rooms;
+
+  ALTER TABLE expenses RENAME COLUMN currency TO old_currency;
+  ALTER TABLE expenses ADD COLUMN currency TEXT NOT NULL DEFAULT 'CNY'
+    CHECK (currency IN ('CNY','JPY','KRW','THB','USD','EUR','HKD'));
+  ALTER TABLE expenses ADD COLUMN rate_source TEXT NOT NULL DEFAULT 'actual'
+    CHECK (rate_source IN ('actual','manual','reference'));
+  UPDATE expenses SET currency = old_currency,
+    rate_source = CASE WHEN old_currency = 'JPY' THEN 'reference' ELSE 'actual' END;
+  ALTER TABLE expenses DROP COLUMN old_currency;
+  ALTER TABLE expenses ADD COLUMN split_currency TEXT NOT NULL DEFAULT 'CNY'
+    CHECK (split_currency IN ('CNY','JPY','KRW','THB','USD','EUR','HKD'));
+  ALTER TABLE expenses ADD COLUMN derived_total INTEGER NOT NULL DEFAULT 0 CHECK (derived_total IN (0,1));
+  ALTER TABLE expense_shares ADD COLUMN original_amount INTEGER CHECK (original_amount >= 0);
+  `,
+  // 第 6 步：一次性统一房间默认币种，同时更改后续建房的数据库默认值。
+  // 仅重置房间偏好，已保存的账单、分摊与各币种的固定汇率不变。
+  `
+  UPDATE rooms SET settings_version = settings_version + 1, version = version + 1
+    WHERE default_currency <> 'CNY';
+  ALTER TABLE rooms DROP COLUMN default_currency;
+  ALTER TABLE rooms ADD COLUMN default_currency TEXT NOT NULL DEFAULT 'CNY'
+    CHECK (default_currency IN ('CNY','JPY','KRW','THB','USD','EUR','HKD'));
+  `,
+  // 第 7 步：仅记录相对上传原图的顺时针角度。原文件不变，旧照片沿用原方向。
+  `
+  ALTER TABLE photos ADD COLUMN rotation INTEGER NOT NULL DEFAULT 0
+    CHECK (rotation IN (0,90,180,270));
+  `,
 ];

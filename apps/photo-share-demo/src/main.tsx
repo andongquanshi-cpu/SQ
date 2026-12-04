@@ -77,7 +77,7 @@ function OpenTrip({ roomId, onBack, onSignedOut }: { roomId: string; onBack: () 
     }).catch((e: unknown) => {
       if (request.signal.aborted) return;
       if (e instanceof ApiFailure && e.status === 401) onSignedOut();
-      else setError(e instanceof Error ? e.message : '旅行本加载失败');
+      else setError(e instanceof Error ? e.message : '旅行加载失败');
     });
     return () => request.abort();
   }, [roomId, onSignedOut, attempt]);
@@ -85,13 +85,13 @@ function OpenTrip({ roomId, onBack, onSignedOut }: { roomId: string; onBack: () 
   if (snap) return <Album initial={snap} onBack={onBack} onSignedOut={onSignedOut} />;
   return (
     <div className="center">
-      <button type="button" className="link" onClick={onBack}>‹ 我的旅行本</button>
+      <button type="button" className="link" onClick={onBack}>‹ 我的旅行</button>
       {error ? (
         <>
           <p className="error" role="alert">{error}</p>
           <button type="button" className="btn" onClick={() => { setError(''); setAttempt((n) => n + 1); }}>重试</button>
         </>
-      ) : <p className="muted" role="status">加载旅行本…</p>}
+      ) : <p className="muted" role="status">正在加载旅行…</p>}
     </div>
   );
 }

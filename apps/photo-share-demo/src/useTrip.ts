@@ -1,7 +1,7 @@
 // 旅行本数据：以服务器快照为准。实时通知、回到前台、网络恢复时都重新拉取。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { roomApi, ApiFailure } from './api.ts';
-import type { TripSnapshot } from '../shared/types.ts';
+import type { Note, TripSnapshot } from '../shared/types.ts';
 
 export type SyncState = 'live' | 'reconnecting' | 'offline';
 
@@ -9,22 +9,40 @@ export function useTrip(initial: TripSnapshot, onSignedOut: () => void) {
   const [snap, setSnap] = useState(initial);
   const [sync, setSync] = useState<SyncState>('live');
   const latest = useRef(initial.version);
+  const notified = useRef(initial.version);
+  const [waiting, setWaiting] = useState(false);
+  const [failures, setFailures] = useState(0);
   const roomId = initial.trip.id;
   const request = useRef<AbortController | null>(null);
+  const noteRevision = useRef(0);
 
   const refresh = useCallback(async () => {
     const signal = request.current?.signal;
     if (!signal) return;
+    const revision = noteRevision.current;
     try {
       const s = await roomApi(roomId).snapshot(signal);
-      if (!signal.aborted && s.version >= latest.current) {
+      if (!signal.aborted && revision === noteRevision.current && s.version >= latest.current) {
         latest.current = s.version;
         setSnap(s);
+        if (s.version >= notified.current) {
+          setWaiting(false);
+          setFailures(0);
+        }
       }
     } catch (e) {
-      if (!signal.aborted && e instanceof ApiFailure && e.status === 401) onSignedOut();
+      if (signal.aborted) return;
+      if (e instanceof ApiFailure && e.status === 401) onSignedOut();
+      else setFailures(n => n + 1);
     }
   }, [onSignedOut, roomId]);
+
+  // 收到通知后即使只有一次快照失败，也不能一直显示旧的余位和邀请码。
+  useEffect(() => {
+    if (!failures) return;
+    const retry = setTimeout(() => void refresh(), Math.min(30000, 1000 * 2 ** (failures - 1)));
+    return () => clearTimeout(retry);
+  }, [failures, refresh]);
 
   useEffect(() => {
     const lifetime = new AbortController();
@@ -43,7 +61,12 @@ export function useTrip(initial: TripSnapshot, onSignedOut: () => void) {
       };
       connection.onmessage = (e) => {
         if (es !== connection) return;
-        if (Number(e.data) > latest.current) void refresh();
+        const version = Number(e.data);
+        if (version > latest.current) {
+          notified.current = Math.max(notified.current, version);
+          setWaiting(true);
+          void refresh();
+        }
       };
       connection.onerror = () => {
         if (es !== connection) return;
@@ -78,5 +101,13 @@ export function useTrip(initial: TripSnapshot, onSignedOut: () => void) {
     };
   }, [refresh, roomId]);
 
-  return { snap, sync, refresh };
+  // 用提交响应立即显示备注。提交前发出的旧快照不能把它覆盖掉。
+  const noteSaved = (note: Note) => {
+    noteRevision.current++;
+    setSnap(s => s.notes.some(n => n.id === note.id) || note.deleted ? s : { ...s, notes: [...s.notes, note] });
+    void refresh();
+  };
+
+  const state: SyncState = sync === 'live' && failures > 0 ? 'reconnecting' : sync;
+  return { snap, sync: state, waiting, refresh, noteSaved };
 }

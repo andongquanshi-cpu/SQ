@@ -1,13 +1,14 @@
 import { useState, type FormEvent } from 'react';
-import { roomApi, photoUrl, ApiFailure, newId } from './api.ts';
+import { roomApi, photoUrl, thumbnailUrl, ApiFailure, newId } from './api.ts';
 import { LIMITS } from '../shared/limits.ts';
-import type { Photo, TripSnapshot } from '../shared/types.ts';
+import type { Note, Photo, TripSnapshot } from '../shared/types.ts';
 
 interface Props {
   photo: Photo;
   snap: TripSnapshot;
   nameOf: (id: string) => string;
   refresh: () => Promise<void>;
+  onNoteSaved: (note: Note) => void;
   onClose: () => void;
 }
 
@@ -15,10 +16,10 @@ function fmt(iso: string): string {
   return new Date(iso).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
-export function PhotoDetail({ photo, snap, nameOf, refresh, onClose }: Props) {
+export function PhotoDetail({ photo, snap, nameOf, refresh, onNoteSaved, onClose }: Props) {
   const [noteText, setNoteText] = useState('');
-  // 备注 ID 在输入时就定下，提交失败重试仍用同一个，成功后才换新 ID
-  const [noteId, setNoteId] = useState(newId);
+  const [retry, setRetry] = useState<{ id: string; text: string; message: string } | null>(null);
+  const [savingNote, setSavingNote] = useState(false);
   const [tagText, setTagText] = useState('');
   const [editingLoc, setEditingLoc] = useState(false);
   const [locText, setLocText] = useState(photo.location);
@@ -26,12 +27,15 @@ export function PhotoDetail({ photo, snap, nameOf, refresh, onClose }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [imageResult, setImageResult] = useState<{ url: string; status: 'ready' | 'error' } | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   const notes = snap.notes.filter((n) => n.photoId === photo.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const mine = photo.uploaderId === snap.me.id;
   const archived = Boolean(snap.trip.archivedAt);
   const api = roomApi(snap.trip.id);
-  const image = photoUrl(snap.trip.id, photo.id);
+  const image = photoUrl(snap.trip.id, photo.id, photo.rotation);
+  const imageStatus = imageResult?.url === image ? imageResult.status : 'loading';
 
   const act = async (fn: () => Promise<unknown>): Promise<boolean> => {
     setBusy(true);
@@ -50,10 +54,22 @@ export function PhotoDetail({ photo, snap, nameOf, refresh, onClose }: Props) {
 
   const submitNote = async (e: FormEvent) => {
     e.preventDefault();
-    if (!noteText.trim()) return;
-    if (await act(() => api.addNote(photo.id, noteId, noteText))) {
+    const text = noteText.trim();
+    if (busy || !text || archived) return;
+    // 请求已保存但响应丢失时，原文重试沿用同一 ID。改写后的内容不能被旧响应吞掉。
+    const id = retry?.text === text ? retry.id : newId();
+    setBusy(true);
+    setSavingNote(true);
+    setRetry(null);
+    try {
+      const saved = await api.addNote(photo.id, id, text);
+      onNoteSaved(saved);
       setNoteText('');
-      setNoteId(newId());
+    } catch (err) {
+      setRetry({ id, text, message: err instanceof Error ? err.message : '备注未能提交' });
+    } finally {
+      setBusy(false);
+      setSavingNote(false);
     }
   };
 
@@ -100,16 +116,44 @@ export function PhotoDetail({ photo, snap, nameOf, refresh, onClose }: Props) {
   };
 
   return (
-    <div className="sheet" role="dialog" aria-modal="true">
+    <div className="sheet photo-detail" aria-label="照片详情" role="dialog" aria-modal="true">
       <header className="bar">
         <button className="link" onClick={onClose}>‹ 返回</button>
         {!archived && mine && <button className="link danger" onClick={removePhoto} disabled={busy}>删除照片</button>}
       </header>
 
-      <a href={image} target="_blank" rel="noreferrer" className="full">
-        <img src={image} alt={photo.location || '照片'} width={photo.width} height={photo.height} />
-      </a>
-      <p className="muted small">{nameOf(photo.uploaderId)} 上传于 {fmt(photo.createdAt)} · 点图片看原图</p>
+      <div className="full">
+        <a href={image} target="_blank" rel="noreferrer" style={{ aspectRatio: `${photo.width} / ${photo.height}` }}>
+          {imageStatus !== 'ready' && <img src={thumbnailUrl(snap.trip.id, photo.id, photo.rotation)} alt="" />}
+          <img key={`${image}:${attempt}`} src={image} alt={photo.location || '照片'} fetchPriority="high" decoding="async"
+            style={{ opacity: imageStatus === 'ready' ? 1 : 0 }}
+            onLoad={() => setImageResult({ url: image, status: 'ready' })} onError={() => setImageResult({ url: image, status: 'error' })} />
+        </a>
+        {imageStatus === 'loading' && <span className="photo-loading" role="status">原图加载中…</span>}
+        {imageStatus === 'error' && <button type="button" className="photo-retry" onClick={() => {
+          setImageResult(null);
+          setAttempt((n) => n + 1);
+        }}>原图加载失败，点此重试</button>}
+      </div>
+      <div className="photo-meta muted small">
+        <span>{nameOf(photo.uploaderId)} · {fmt(photo.createdAt)}</span>
+        {!archived && mine && (
+          <button type="button" className="link" aria-label="顺时针旋转 90 度" disabled={busy}
+            onClick={() => act(async () => {
+              try {
+                await api.rotatePhoto(photo.id, photo.rotation);
+              } catch (err) {
+                if (err instanceof ApiFailure && err.status === 409) await refresh();
+                throw err;
+              }
+            })}>
+            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 4v6h-6M21 10a9 9 0 1 0-.8 6" />
+            </svg>
+            旋转
+          </button>
+        )}
+      </div>
 
       {error && <p className="error">{error}</p>}
 
@@ -123,7 +167,7 @@ export function PhotoDetail({ photo, snap, nameOf, refresh, onClose }: Props) {
           </form>
         ) : (
           <div className="row">
-            <span>{photo.location ? `📍 ${photo.location}` : <span className="muted">还没填</span>}</span>
+            <span>{photo.location ? photo.location : <span className="muted">还没填</span>}</span>
             {photo.locationUpdatedBy && <span className="muted small">（{nameOf(photo.locationUpdatedBy)} 填写）</span>}
             {!archived && <button className="link" onClick={startEditLoc}>{photo.location ? '修改' : '添加'}</button>}
           </div>
@@ -150,7 +194,7 @@ export function PhotoDetail({ photo, snap, nameOf, refresh, onClose }: Props) {
 
       <section>
         <h2>备注</h2>
-        {notes.length === 0 && <p className="muted small">还没有备注。</p>}
+        {archived && notes.length === 0 && <p className="muted small">暂无备注</p>}
         <ul className="notes">
           {notes.map((n) => (
             <li key={n.id}>
@@ -165,8 +209,9 @@ export function PhotoDetail({ photo, snap, nameOf, refresh, onClose }: Props) {
           ))}
         </ul>
         {!archived && <form className="col" onSubmit={submitNote}>
-          <textarea value={noteText} onChange={(e) => setNoteText(e.target.value)} maxLength={LIMITS.photoNote} rows={3} placeholder="写点什么…" />
-          <button className="btn primary" disabled={busy || !noteText.trim()}>{busy ? '提交中…' : '添加备注'}</button>
+          <textarea value={noteText} readOnly={savingNote} onChange={(e) => setNoteText(e.target.value)} maxLength={LIMITS.photoNote} rows={3} placeholder="写点什么…" />
+          {retry && retry.text === noteText.trim() && <span className="error small" role="alert">{retry.message}。文字已保留，可重试。</span>}
+          <button className="btn primary" disabled={busy || !noteText.trim()}>{savingNote ? '提交中…' : retry?.text === noteText.trim() ? '重试提交' : '添加备注'}</button>
         </form>}
       </section>
     </div>

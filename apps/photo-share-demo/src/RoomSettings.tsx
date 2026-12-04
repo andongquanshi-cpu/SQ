@@ -2,20 +2,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { roomApi } from './api.ts';
 import { Sheet, useAction, conflictOf, Avatar, copyText } from './ui.tsx';
+import { DateWheelField } from './DateWheelField.tsx';
+import type { invitationFor } from './trip.ts';
 import { isDateKey, MAX_DAYS } from '../shared/days.ts';
 import { LIMITS } from '../shared/limits.ts';
-import { formatFen } from '../shared/money.ts';
-import type { TripSnapshot, TripInfo } from '../shared/types.ts';
+import { CURRENCIES, CURRENCY_NAMES, formatFen, validRate } from '../shared/money.ts';
+import type { Currency, TripSnapshot, TripInfo } from '../shared/types.ts';
 
 type Refresh = () => Promise<void>;
 
-export function RoomSettings({ snap, refresh, onClose }: { snap: TripSnapshot; refresh: Refresh; onClose: () => void }) {
+export function RoomSettings({ snap, invitation, refresh, onClose }: {
+  snap: TripSnapshot; invitation: ReturnType<typeof invitationFor>; refresh: Refresh; onClose: () => void;
+}) {
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const { busy, error, setError, run } = useAction();
   const owner = snap.trip.ownerId === snap.me.id;
   const archived = Boolean(snap.trip.archivedAt);
-  const remaining = snap.trip.capacity - snap.members.length;
   const balances = snap.members
     .map((member) => ({ name: member.name, balance: snap.ledger.balances[member.id] ?? 0 }))
     .filter(({ balance }) => balance !== 0);
@@ -34,11 +37,12 @@ export function RoomSettings({ snap, refresh, onClose }: { snap: TripSnapshot; r
   };
 
   return (
-    <Sheet title="房间信息" onBack={onClose}>
-      {owner && !archived && snap.trip.inviteCode && <RoomInvite code={snap.trip.inviteCode} remaining={remaining} />}
+    <Sheet className="journal-sheet room-info" title="房间信息" onBack={onClose}
+      action={owner && !archived && <button type="button" className="link" onClick={() => setEditing(true)}>编辑</button>}>
+      {invitation.kind === 'code' && <RoomInvite code={invitation.code} remaining={invitation.remaining} />}
       <div className="settings-list">
         <div className="settings-item">
-          <span className="muted">房间名</span>
+          <span className="muted">旅行名称</span>
           <span>{snap.trip.name}</span>
         </div>
         <div className="settings-item">
@@ -54,18 +58,18 @@ export function RoomSettings({ snap, refresh, onClose }: { snap: TripSnapshot; r
           <span>{snap.trip.dayCount} 天</span>
         </div>
         <div className="settings-item">
-          <span className="muted">日元汇率</span>
-          <span>1 JPY = {snap.trip.jpyRate} CNY</span>
+          <span className="muted">默认币种</span>
+          <span>{CURRENCY_NAMES[snap.trip.defaultCurrency]} {snap.trip.defaultCurrency}</span>
         </div>
-        {owner && !archived && (
-          <button className="settings-item" onClick={() => setEditing(true)}>
-            <span>修改房间设置</span>
-            <span className="muted">›</span>
-          </button>
-        )}
+        {snap.trip.defaultCurrency !== 'CNY' && <div className="settings-item">
+          <span className="muted">{snap.trip.fixedCurrencies.includes(snap.trip.defaultCurrency) ? '固定汇率' : '参考汇率'}</span>
+          <span>1 {snap.trip.defaultCurrency} = {snap.trip.rates[snap.trip.defaultCurrency]} 元
+            {!snap.trip.fixedCurrencies.includes(snap.trip.defaultCurrency) && <small className="muted"> · {snap.trip.rateDate}</small>}
+          </span>
+        </div>}
       </div>
 
-      <div className="settings-list" style={{ marginTop: 24 }}>
+      <div className="settings-list members">
         <div className="settings-item">
           <span className="muted">成员</span>
           <span>{snap.members.length}/{snap.trip.capacity} 人</span>
@@ -79,14 +83,14 @@ export function RoomSettings({ snap, refresh, onClose }: { snap: TripSnapshot; r
         ))}
       </div>
 
-      {owner && !archived && remaining === 0 && <p className="muted small">旅行本已满员。</p>}
+      {invitation.kind === 'notice' && <p className="invite-state muted small" role="status">{invitation.message}</p>}
 
       {owner && (
         <div className="trip-archive-actions">
           {archived ? (
             <>
-              <p className="muted small">恢复会占用一个进行中名额。若已满 3 本，请先归档一本。</p>
-              <button type="button" className="btn" disabled={busy} onClick={changeArchive}>恢复旅行本</button>
+              <p className="muted small">恢复会占用一个自建名额。若已有 3 趟进行中的自建旅行，请先归档一趟。</p>
+              <button type="button" className="btn" disabled={busy} onClick={changeArchive}>恢复旅行</button>
             </>
           ) : confirming ? (
             <>
@@ -109,7 +113,7 @@ export function RoomSettings({ snap, refresh, onClose }: { snap: TripSnapshot; r
               </div>
             </>
           ) : (
-            <button type="button" className="btn" onClick={() => setConfirming(true)}>归档旅行本</button>
+            <button type="button" className="btn" onClick={() => setConfirming(true)}>归档旅行</button>
           )}
           {error && <p className="error" role="alert">{error}</p>}
         </div>
@@ -123,39 +127,49 @@ function RoomInvite({ code, remaining }: { code: string; remaining: number }) {
   const field = useRef<HTMLInputElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const [message, setMessage] = useState('');
+  useEffect(() => {
+    if (!message) return;
+    const timer = window.setTimeout(() => setMessage(''), 3000);
+    return () => window.clearTimeout(timer);
+  }, [message]);
+
   const copy = async () => {
     if (await copyText(code)) {
       button.current?.focus({ preventScroll: true });
-      setMessage('邀请码已复制，可以发给同行朋友。');
+      setMessage('已复制');
     } else {
       field.current?.focus();
       field.current?.select();
-      setMessage('请长按已选中的邀请码进行复制。');
+      setMessage('长按邀请码即可复制。');
     }
   };
 
   return (
-    <section className="notice" aria-label="邀请同行">
-      <strong>房间邀请码</strong>
+    <section className="room-invitation" aria-label="邀请同行">
+      <div className="invite-summary"><strong>房间邀请码</strong><span className="muted small">剩余 {remaining} 席</span></div>
       <div className="invite-code">
         <input className="invite-code-value" ref={field} aria-label="房间邀请码" value={code} readOnly
           onFocus={(event) => event.currentTarget.select()} />
-        <button type="button" className="btn" ref={button} onClick={copy}>复制邀请码</button>
+        <button type="button" className="link" ref={button} onClick={copy} aria-label="复制邀请码">复制</button>
       </div>
-      <p className="small">还有 {remaining} 个席位。朋友可在注册或加入旅行本时填写。</p>
-      {message && <p className="small" role="status">{message}</p>}
+      <p className="muted small" role="status">{message || '请只发给同行人，凭码即可加入。'}</p>
     </section>
   );
 }
 
-type SettingsField = 'name' | 'startDate' | 'dayCount' | 'jpyRate';
+type SettingsField = 'name' | 'startDate' | 'dayCount' | 'rate';
 
 function EditRoomSheet({ snap, refresh, onClose }: { snap: TripSnapshot; refresh: Refresh; onClose: () => void }) {
   const [name, setName] = useState(snap.trip.name);
   const [destination, setDestination] = useState(snap.trip.destination);
   const [startDate, setStartDate] = useState(snap.trip.startDate ?? '');
   const [dayCount, setDayCount] = useState(String(snap.trip.dayCount));
-  const [jpyRate, setJpyRate] = useState(String(snap.trip.jpyRate));
+  const [currency, setCurrency] = useState(snap.trip.defaultCurrency);
+  const [baseTrip, setBaseTrip] = useState(snap.trip);
+  const [overrides, setOverrides] = useState<Partial<Record<Currency, string | null>>>({});
+  const rateInput = overrides[currency] === undefined
+    ? baseTrip.fixedCurrencies.includes(currency) ? String(baseTrip.rates[currency]) : null
+    : overrides[currency];
   const [baseVersion, setBaseVersion] = useState(snap.trip.settingsVersion);
   const [latest, setLatest] = useState<TripInfo | null>(null);
   const [fieldError, setFieldError] = useState<{ field: SettingsField; message: string } | null>(null);
@@ -173,7 +187,7 @@ function EditRoomSheet({ snap, refresh, onClose }: { snap: TripSnapshot; refresh
   const invalid = (field: SettingsField, message: string) => {
     setError('');
     setFieldError({ field, message });
-    const control = fields.current?.querySelector<HTMLInputElement>(`input[name="${field}"]`);
+    const control = fields.current?.querySelector<HTMLElement>(`[name="${field}"]`);
     control?.focus({ preventScroll: true });
     control?.scrollIntoView({ block: 'center' });
   };
@@ -188,18 +202,27 @@ function EditRoomSheet({ snap, refresh, onClose }: { snap: TripSnapshot; refresh
 
   const save = async (version: number) => {
     if (busy) return;
-    if (!name.trim()) return invalid('name', '房间名不能为空');
+    if (!name.trim()) return invalid('name', '旅行名称不能为空');
     const days = Number(dayCount);
     if (!Number.isInteger(days) || days < 1 || days > MAX_DAYS) return invalid('dayCount', `天数要是 1–${MAX_DAYS} 之间的整数`);
-    const rate = Number(jpyRate);
-    if (!(rate >= 0.001 && rate <= 1)) return invalid('jpyRate', '汇率要在 0.001 到 1 之间');
+    const rates: Partial<Record<Currency, number | null>> = {};
+    for (const code of CURRENCIES) {
+      const value = overrides[code];
+      if (value === undefined) continue;
+      if (value !== null && (!/^\d+(?:\.\d{0,6})?$/.test(value.trim()) || !validRate(code, Number(value)))) {
+        setCurrency(code);
+        return invalid('rate', code + ' 汇率需大于 0、最多 6 位小数且不超过 100');
+      }
+      rates[code] = value === null ? null : Number(value);
+    }
     if (startDate && !isDateKey(startDate)) return invalid('startDate', '日期格式不对');
 
     setFieldError(null);
     const ok = await run(async () => {
       try {
         await roomApi(snap.trip.id).updateRoom(
-          { name: name.trim(), destination: destination.trim(), startDate: startDate || null, dayCount: days, jpyRate: rate },
+          { name: name.trim(), destination: destination.trim(), startDate: startDate || null, dayCount: days,
+            defaultCurrency: currency, rates, jpyRate: rates.JPY ?? baseTrip.jpyRate },
           version
         );
       } catch (e) {
@@ -220,7 +243,9 @@ function EditRoomSheet({ snap, refresh, onClose }: { snap: TripSnapshot; refresh
     setDestination(trip.destination);
     setStartDate(trip.startDate ?? '');
     setDayCount(String(trip.dayCount));
-    setJpyRate(String(trip.jpyRate));
+    setCurrency(trip.defaultCurrency);
+    setBaseTrip(trip);
+    setOverrides({});
     setBaseVersion(trip.settingsVersion);
     setLatest(null);
     setError('');
@@ -244,7 +269,7 @@ function EditRoomSheet({ snap, refresh, onClose }: { snap: TripSnapshot; refresh
 
       <div ref={fields}>
         <label className="field req">
-          <span>房间名</span>
+          <span>旅行名称</span>
           <input name="name" value={name} onChange={(e) => { setName(e.target.value); clearFieldError('name'); }} maxLength={LIMITS.roomName}
             aria-invalid={fieldError?.field === 'name'} />
           {fieldMessage('name')}
@@ -255,13 +280,13 @@ function EditRoomSheet({ snap, refresh, onClose }: { snap: TripSnapshot; refresh
           <input value={destination} onChange={(e) => setDestination(e.target.value)} placeholder="例如：名古屋 · 长野" maxLength={LIMITS.destination} />
         </label>
 
-        <label className="field">
+        <div className="field">
           <span>出发日期</span>
-          <input name="startDate" type="date" value={startDate} onChange={(e) => { setStartDate(e.target.value); clearFieldError('startDate'); }}
-            aria-invalid={fieldError?.field === 'startDate'} />
+          <DateWheelField label="出发日期" name="startDate" value={startDate}
+            onChange={(value) => { setStartDate(value); clearFieldError('startDate'); }} invalid={fieldError?.field === 'startDate'} />
           <span className="muted small">未填日期时，行程和相册按「第几天」显示。</span>
           {fieldMessage('startDate')}
-        </label>
+        </div>
 
         <label className="field req">
           <span>天数（1–{MAX_DAYS}）</span>
@@ -270,12 +295,30 @@ function EditRoomSheet({ snap, refresh, onClose }: { snap: TripSnapshot; refresh
           {fieldMessage('dayCount')}
         </label>
 
-        <label className="field req">
-          <span>日元汇率（1 JPY = 多少 CNY）</span>
-          <input name="jpyRate" type="number" inputMode="decimal" step="0.001" value={jpyRate} onChange={(e) => { setJpyRate(e.target.value); clearFieldError('jpyRate'); }}
-            aria-invalid={fieldError?.field === 'jpyRate'} />
-          {fieldMessage('jpyRate')}
+        <label className="field">
+          <span>默认记账币种</span>
+          <select value={currency} onChange={e => { setCurrency(e.target.value as Currency); clearFieldError('rate'); }}>
+            {CURRENCIES.map(code => <option key={code} value={code}>{CURRENCY_NAMES[code]} {code}</option>)}
+          </select>
         </label>
+        {currency !== 'CNY' && <div className="field">
+          {rateInput == null ? <>
+            <span className="muted small">{baseTrip.fixedCurrencies.includes(currency)
+              ? '保存后恢复自动更新参考汇率'
+              : `欧洲央行参考汇率 · ${baseTrip.rateDate} · 1 ${currency} ≈ ${baseTrip.rates[currency]} 元`}</span>
+            <button type="button" className="link small" style={{ justifySelf: 'start' }}
+              onClick={() => setOverrides({ ...overrides, [currency]: String(baseTrip.rates[currency]) })}>使用固定汇率</button>
+          </> : <>
+            <label htmlFor="room-rate">固定汇率（1 {currency} 折合人民币）</label>
+            <input id="room-rate" name="rate" inputMode="decimal" value={rateInput}
+              onChange={e => { setOverrides({ ...overrides, [currency]: e.target.value }); clearFieldError('rate'); }}
+              aria-invalid={fieldError?.field === 'rate'} />
+            {fieldMessage('rate')}
+            <button type="button" className="link small" style={{ justifySelf: 'start' }}
+              onClick={() => { setOverrides({ ...overrides, [currency]: null }); clearFieldError('rate'); }}>恢复自动更新</button>
+          </>}
+          <span className="muted small">仅影响新账，填写实付金额时按实付结算。</span>
+        </div>}
       </div>
     </Sheet>
   );

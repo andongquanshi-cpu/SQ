@@ -1,21 +1,118 @@
-// 金额和账本的计算规则。服务端和前端共用这一份，两边算出来的数一定一样。
-// 金额都是整数：人民币用"分"，日元用"元"。汇率在内部存成"微元"：1 日元 = rateMicro / 1,000,000 元，避免小数误差。
-import type { Currency, Expense, Ledger, Repayment, SplitInput } from './types.ts';
+import type { Currency, Expense, ExpenseInput, Ledger, RateSource, Repayment, SplitInput } from './types.ts';
 
 export const CATEGORIES = ['餐饮', '交通', '住宿', '门票', '购物', '其他'] as const;
-/** 单笔上限：100 万元，或 1 亿日元。 */
-export const MAX_AMOUNT: Record<Currency, number> = { CNY: 100_000_000, JPY: 100_000_000 };
-/** 汇率范围：1 日元 = 0.001 元到 1 元。 */
-export const MIN_RATE_MICRO = 1_000;
-export const MAX_RATE_MICRO = 1_000_000;
-
+export const CURRENCIES = ['CNY', 'JPY', 'KRW', 'THB', 'USD', 'EUR', 'HKD'] as const;
+export const CURRENCY_NAMES: Record<Currency, string> = {
+  CNY: '人民币', JPY: '日元', KRW: '韩元', THB: '泰铢', USD: '美元', EUR: '欧元', HKD: '港币',
+};
+// ECB 欧元参考价的离线快照。服务器优先使用最新成功获取的报价。
+export const DEFAULT_RATE_DATE = '2026-12-02';
+export function crossRates(perEuro: Record<Currency, number>): Record<Currency, number> {
+  return Object.fromEntries(CURRENCIES.map(code => [code, rateToMicro(perEuro.CNY / perEuro[code]) / 1e6])) as Record<Currency, number>;
+}
+export const DEFAULT_RATES = crossRates({
+  CNY: 7.2306, JPY: 175.17, KRW: 1441.01, THB: 36.970, USD: 1.0856, EUR: 1, HKD: 8.5072,
+});
+export const MAX_AMOUNT: Record<Currency, number> = {
+  CNY: 100_000_000, JPY: 100_000_000, KRW: 999_999_999, THB: 1_000_000_000,
+  USD: 100_000_000, EUR: 100_000_000, HKD: 200_000_000,
+};
+export function currencyScale(currency: Currency): number {
+  return currency === 'JPY' || currency === 'KRW' ? 1 : 100;
+}
 export function rateToMicro(rate: number): number {
   return Math.round(rate * 1_000_000);
 }
+export function validRate(currency: Currency, rate: number): boolean {
+  if (!Number.isFinite(rate)) return false;
+  if (currency === 'CNY') return rate === 1;
+  return rate >= 0.000001 && rate <= 100 && Math.abs(rateToMicro(rate) / 1e6 - rate) < 1e-12;
+}
+export function parseAmount(currency: Currency, text: string): number | null {
+  const value = text.trim().replaceAll('，', ',');
+  if (value.includes(',') && !/^\d{1,3}(,\d{3})+(\.\d{0,2})?$/.test(value)) return null;
+  if (/\s/.test(value)) return null;
+  return currencyScale(currency) === 1 ? parseYen(value) : parseYuan(value);
+}
+export function amountToInput(currency: Currency, amount: number): string {
+  return currencyScale(currency) === 1 ? String(amount) : fenToInput(amount);
+}
+export function formatAmount(currency: Currency, amount: number): string {
+  if (currency === 'CNY') return formatFen(amount);
+  return (amount / currencyScale(currency)).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ' + CURRENCY_NAMES[currency];
+}
 
-/** 原币金额换成人民币分。日元按汇率换算，四舍五入到分。 */
+/** 正整数有理数四舍五入，先乘后除时不损失精度。 */
+function rounded(numerator: bigint, denominator: bigint): number {
+  return Number((numerator + denominator / 2n) / denominator);
+}
 export function toCnyFen(currency: Currency, amount: number, rateMicro: number): number {
-  return currency === 'CNY' ? amount : Math.round((amount * rateMicro) / 10_000);
+  return currency === 'CNY' ? amount : rounded(BigInt(amount) * BigInt(rateMicro), BigInt(currencyScale(currency) * 10_000));
+}
+
+type Calculation = Pick<ExpenseInput, 'currency' | 'amount' | 'rate' | 'paidFen' | 'rateSource' | 'payerId' | 'split'>;
+type Calculated = Pick<Expense, 'amount' | 'cnyFen' | 'shares' | 'splitCurrency' | 'originalShares' | 'rateSource'> & { rateMicro: number };
+type ExpenseResult = ({ ok: true } & Calculated) | { ok: false; error: string };
+
+/** 按小票原币整数比例分配实付分数。余数相同则按加入顺序分配。 */
+function proportionalShares(participants: string[], weights: Record<string, number>, sum: number, fen: number) {
+  let left = fen;
+  const fractions = participants.map(id => {
+    const product = BigInt(weights[id]) * BigInt(fen);
+    const share = Number(product / BigInt(sum));
+    left -= share;
+    return { id, share, remainder: Number(product % BigInt(sum)) };
+  });
+  const byRemainder = [...fractions].sort((a,b) => b.remainder - a.remainder);
+  for (let i = 0; i < left; i++) byRemainder[i].share++;
+  return Object.fromEntries(fractions.map(({ id, share }) => [id, share]));
+}
+
+export function computeExpense(input: Calculation, memberIds: string[]): ExpenseResult {
+  const { currency, split, paidFen, payerId } = input;
+  const fail = (error: string) => ({ ok: false as const, error });
+  if (!CURRENCIES.includes(currency)) return fail('请选择消费币种');
+  if (!memberIds.includes(payerId)) return fail('付款人不是这趟旅行的成员');
+  const splitCurrency = split.mode === 'custom' ? split.currency ?? 'CNY' : 'CNY';
+  if (!CURRENCIES.includes(splitCurrency) || (currency !== 'CNY' && splitCurrency !== 'CNY' && splitCurrency !== currency)) {
+    return fail('请按消费币种或人民币分摊');
+  }
+  let sum = 0;
+  if (split.mode === 'custom') {
+    for (const [id, value] of Object.entries(split.shares)) {
+      if (!memberIds.includes(id)) return fail('承担的人不在这个房间');
+      if (!Number.isSafeInteger(value) || value < 0) return fail('请检查每个人的消费金额');
+      sum += value;
+    }
+    // 老日元账可能折合超过人民币单笔上限，仍允许按原来的人民币明细回填。
+    if (!Number.isSafeInteger(sum) || !sum || (splitCurrency !== 'CNY' && sum > MAX_AMOUNT[splitCurrency])) {
+      return fail('请检查分摊合计金额');
+    }
+  }
+  const amount = input.amount === 0 && split.mode === 'custom' && splitCurrency === currency ? sum : input.amount;
+  if (!Number.isSafeInteger(amount) || amount <= 0 || amount > MAX_AMOUNT[currency]) return fail('请检查消费金额和单笔上限');
+  if (paidFen !== undefined && (currency === 'CNY' || !Number.isSafeInteger(paidFen) || paidFen <= 0 || paidFen > MAX_AMOUNT.CNY)) {
+    return fail('请检查人民币实付金额');
+  }
+  const actual = currency === 'CNY' || paidFen !== undefined;
+  const rateSource: RateSource = actual ? 'actual' : input.rateSource ?? 'reference';
+  if (!actual && (rateSource === 'actual' || !validRate(currency, input.rate))) return fail('请填写实付金额或有效汇率');
+  const rateMicro = currency === 'CNY' ? 1_000_000 : paidFen === undefined ? rateToMicro(input.rate)
+    : Math.max(1, rounded(BigInt(paidFen) * BigInt(currencyScale(currency) * 10_000), BigInt(amount)));
+  const cnyFen = paidFen ?? toCnyFen(currency, amount, rateMicro);
+  if (cnyFen < 1) return fail('换算后不足 1 分钱');
+  if (cnyFen > MAX_AMOUNT.CNY && !(currency === 'JPY' && rateMicro <= 1_000_000)) {
+    return fail('折算后超过人民币单笔上限');
+  }
+  const base = { amount, rateMicro, cnyFen, splitCurrency, rateSource };
+  if (split.mode === 'custom' && splitCurrency !== 'CNY') {
+    if (currency !== 'CNY' && sum !== amount) return fail('明细合计应为 ' + formatAmount(currency, amount));
+    const ids = memberIds.filter(id => Object.hasOwn(split.shares, id));
+    const shares = proportionalShares(ids, split.shares, sum, cnyFen);
+    return { ok: true, ...base, shares, originalShares: { ...split.shares } };
+  }
+  const result = computeShares(split, cnyFen, payerId, memberIds);
+  return result.ok ? { ...result, ...base, originalShares: null } : result;
 }
 
 /** 名单按加入顺序排列。尾差由参与分摊的付款人承担，代付时由最早加入的参与人承担。 */

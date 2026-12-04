@@ -60,8 +60,12 @@ function roomPath(id: string): string {
   return `/rooms/${encodeURIComponent(id)}`;
 }
 
-export function photoUrl(roomId: string, photoId: string): string {
-  return `/api${roomPath(roomId)}/photos/${encodeURIComponent(photoId)}`;
+export function photoUrl(roomId: string, photoId: string, rotation = 0): string {
+  return `/api${roomPath(roomId)}/photos/${encodeURIComponent(photoId)}${rotation ? `?r=${rotation}` : ''}`;
+}
+
+export function thumbnailUrl(roomId: string, photoId: string, rotation = 0): string {
+  return `${photoUrl(roomId, photoId)}?size=thumb${rotation ? `&r=${rotation}` : ''}`;
 }
 
 function attachmentPath(kind: LedgerEntryKind, entryId: string): string {
@@ -87,6 +91,7 @@ export function roomApi(id: string) {
       request<RoomSummary>('POST', '/archive', { baseVersion, ackUnsettled }),
     restore: () => request<RoomSummary>('POST', '/restore'),
 
+    rotatePhoto: (id: string, rotation: number) => request<Photo>('POST', `/photos/${id}/rotate`, { rotation }),
     deletePhoto: (id: string) => request<Ok>('DELETE', `/photos/${id}`),
     addNote: (photoId: string, id: string, text: string) => request<Note>('POST', `/photos/${photoId}/notes`, { id, text }),
     deleteNote: (id: string) => request<Ok>('DELETE', `/notes/${id}`),

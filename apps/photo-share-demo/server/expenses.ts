@@ -1,4 +1,4 @@
-// 账本：费用和还款。金额都是整数，人民币存分，日元存元。换算和分摊的规则在 shared/money.ts，前端用的是同一份。
+// 费用保存原币最小单位、当时的汇率与人民币分摊结果，房间参考汇率变动不影响历史账目。
 // 修改费用时带上客户端看到的版本号：对方刚改过就拒绝，并把现在的内容返回给客户端，不会悄悄覆盖。
 import { one, all, run, commit, now, room } from './store.ts';
 import { HttpError } from './http.ts';
@@ -6,8 +6,8 @@ import { checkId, text, int, oneOf, obj } from './input.ts';
 import { tripInfo, memberIds } from './room.ts';
 import { LIMITS } from '../shared/limits.ts';
 import type { CurrentUser } from './auth.ts';
-import { CATEGORIES, MAX_AMOUNT, MIN_RATE_MICRO, MAX_RATE_MICRO, computeShares, rateToMicro, toCnyFen } from '../shared/money.ts';
-import type { Currency, Expense, LedgerAttachment, Repayment, SplitInput, SplitMode } from '../shared/types.ts';
+import { CATEGORIES, CURRENCIES, MAX_AMOUNT, computeExpense } from '../shared/money.ts';
+import type { Expense, LedgerAttachment, Repayment, SplitInput } from '../shared/types.ts';
 
 const ATTACHMENT_COLS = 'a.id AS attachmentId, a.uploader_id AS attachmentUploaderId';
 interface AttachmentCols {
@@ -20,24 +20,36 @@ function toAttachment(id: string | null, uploaderId: string | null): LedgerAttac
 }
 
 const COLS = `e.id, e.day, e.name, e.category, e.currency, e.amount, e.rate_micro AS rateMicro, e.cny_fen AS cnyFen,
+  e.rate_source AS rateSource, e.split_currency AS splitCurrency, e.derived_total AS derivedTotal,
   e.payer_id AS payerId, e.split_mode AS splitMode, e.version, e.created_by AS createdBy, e.updated_by AS updatedBy,
   e.created_at AS createdAt, e.updated_at AS updatedAt, ${ATTACHMENT_COLS}`;
 const EXPENSES_WITH_ATTACHMENT = 'expenses e LEFT JOIN ledger_attachments a ON a.expense_id = e.id';
-type Row = Omit<Expense, 'rate' | 'shares' | 'attachment'> & AttachmentCols & { rateMicro: number };
+type Row = Omit<Expense, 'rate' | 'derivedTotal' | 'shares' | 'originalShares' | 'attachment'> &
+  AttachmentCols & { rateMicro: number; derivedTotal: number };
+type ShareRow = { userId: string; fen: number; originalAmount: number | null };
 
-function toExpense({ rateMicro, attachmentId, attachmentUploaderId, ...row }: Row, shares: Record<string, number>): Expense {
-  return { ...row, rate: rateMicro / 1_000_000, shares, attachment: toAttachment(attachmentId, attachmentUploaderId) };
+function toExpense({ rateMicro, derivedTotal, attachmentId, attachmentUploaderId, ...row }: Row, rows: ShareRow[]): Expense {
+  const shares: Record<string, number> = {};
+  let originalShares: Expense['originalShares'] = null;
+  for (const { userId, fen, originalAmount } of rows) {
+    shares[userId] = fen;
+    if (originalAmount !== null) (originalShares ??= {})[userId] = originalAmount;
+  }
+  return { ...row, rate: rateMicro / 1_000_000, derivedTotal: derivedTotal === 1,
+    shares, originalShares, attachment: toAttachment(attachmentId, attachmentUploaderId) };
 }
 
 export function listExpenses(roomId: string): Expense[] {
-  const shares = new Map<string, Record<string, number>>();
-  for (const s of all<{ expenseId: string; userId: string; fen: number }>(`SELECT s.expense_id AS expenseId, s.user_id AS userId, s.fen
+  const shares = new Map<string, ShareRow[]>();
+  for (const s of all<ShareRow & { expenseId: string }>(`SELECT s.expense_id AS expenseId, s.user_id AS userId, s.fen, s.original_amount AS originalAmount
     FROM expense_shares s JOIN expenses e ON e.id = s.expense_id WHERE e.room_id = ? AND e.deleted = 0`, roomId)) {
-    shares.set(s.expenseId, { ...shares.get(s.expenseId), [s.userId]: s.fen });
+    const rows = shares.get(s.expenseId) ?? [];
+    rows.push(s);
+    shares.set(s.expenseId, rows);
   }
   return all<Row>(`SELECT ${COLS} FROM ${EXPENSES_WITH_ATTACHMENT}
     WHERE e.room_id = ? AND e.deleted = 0 ORDER BY e.day, e.created_at`, roomId)
-    .map((r) => toExpense(r, shares.get(r.id) ?? {}));
+    .map((r) => toExpense(r, shares.get(r.id) ?? []));
 }
 
 /** 本房间里的这笔费用，包括已作废的。 */
@@ -46,8 +58,8 @@ function find(roomId: string, id: string): { expense: Expense; deleted: boolean 
     WHERE e.id = ? AND e.room_id = ?`, id, roomId);
   if (!row) return undefined;
   const { deleted, ...rest } = row;
-  const shares = Object.fromEntries(all<{ userId: string; fen: number }>(
-    'SELECT user_id AS userId, fen FROM expense_shares WHERE expense_id = ?', id).map((s) => [s.userId, s.fen]));
+  const shares = all<ShareRow>(
+    'SELECT user_id AS userId, fen, original_amount AS originalAmount FROM expense_shares WHERE expense_id = ?', id);
   return { expense: toExpense(rest, shares), deleted: deleted === 1 };
 }
 
@@ -57,10 +69,8 @@ function live(roomId: string, id: string): Expense {
   return found.expense;
 }
 
-interface Parsed {
-  day: number; name: string; category: string; currency: Currency; amount: number; rateMicro: number;
-  cnyFen: number; payerId: string; splitMode: SplitMode; shares: Record<string, number>;
-}
+type Parsed = Pick<Expense, 'day' | 'name' | 'category' | 'currency' | 'amount' | 'derivedTotal' | 'rateSource' | 'cnyFen'
+  | 'payerId' | 'splitMode' | 'splitCurrency' | 'shares' | 'originalShares'> & { rateMicro: number };
 
 function readSplit(v: unknown): SplitInput {
   const s = obj(v, '分摊方式');
@@ -72,36 +82,46 @@ function readSplit(v: unknown): SplitInput {
     return { mode, participantIds: s.participantIds };
   }
   if (mode === 'one') return { mode, userId: typeof s.userId === 'string' ? s.userId : '' };
-  return { mode, shares: obj(s.shares, '分摊金额') as Record<string, number> };
+  const currency = s.currency === undefined ? 'CNY' : oneOf(s.currency, CURRENCIES, '分摊币种');
+  const shares = Object.fromEntries(Object.entries(obj(s.shares, '分摊金额')).map(([id, value]) =>
+    [id, int(value, 0, Number.MAX_SAFE_INTEGER, '分摊金额')]));
+  return { mode, currency, shares };
 }
 
 function readInput(roomId: string, body: Record<string, unknown>, previous?: Expense): Parsed {
   const ids = memberIds(roomId);
-  const currency = oneOf(body.currency, ['CNY', 'JPY'] as const, '币种');
-  const amount = int(body.amount, 1, MAX_AMOUNT[currency], '金额');
-  let rateMicro = 1_000_000;
-  if (currency === 'JPY') {
-    rateMicro = typeof body.rate === 'number' && Number.isFinite(body.rate) ? rateToMicro(body.rate) : NaN;
-    if (!(rateMicro >= MIN_RATE_MICRO && rateMicro <= MAX_RATE_MICRO)) {
-      throw new HttpError(400, 'bad_request', '汇率要在 0.001 到 1 之间（1 日元换多少元）');
-    }
-  }
-  const cnyFen = toCnyFen(currency, amount, rateMicro);
-  if (cnyFen < 1) throw new HttpError(400, 'bad_request', '金额太小，换算成人民币不到 1 分');
+  const trip = tripInfo(roomId);
+  const currency = oneOf(body.currency, CURRENCIES, '币种');
+  const amount = int(body.amount, 0, MAX_AMOUNT[currency], '金额');
+  const paidFen = body.paidFen === undefined ? undefined : int(body.paidFen, 1, Number.MAX_SAFE_INTEGER, '实付人民币');
+  const rateSource = body.rateSource === undefined ? undefined
+    : oneOf(body.rateSource, ['actual', 'manual', 'reference'] as const, '汇率来源');
+  const fallback = previous?.currency === currency && previous.rateSource === 'reference' ? previous.rate : trip.rates[currency];
+  const rate = body.rate === undefined && rateSource !== 'manual' ? fallback : typeof body.rate === 'number' ? body.rate : NaN;
   const category = oneOf(body.category, CATEGORIES, '类别');
   const payerId = typeof body.payerId === 'string' && ids.includes(body.payerId) ? body.payerId : '';
   if (!payerId) throw new HttpError(400, 'bad_request', '付款人不在这个房间');
   const split = readSplit(body.split);
-  const result = computeShares(split, cnyFen, payerId, ids);
+  // 旧表单只会回传人民币分摊金额，无法表达实付、外币明细或自动合计。
+  if (previous && rateSource === undefined && (
+    (previous.originalShares && (split.mode !== 'custom' || split.currency === 'CNY')) ||
+    (previous.currency !== 'CNY' && previous.rateSource === 'actual' && paidFen === undefined) ||
+    (previous.derivedTotal && amount !== 0)
+  )) {
+    throw new HttpError(409, 'conflict', '请刷新页面后再编辑，以保留这笔账的原币明细和实付信息', previous);
+  }
+  const result = computeExpense({ currency, amount, paidFen, rateSource, rate, payerId, split }, ids);
   if (!result.ok) throw new HttpError(400, 'bad_request', result.error);
   // 老版本的单人承担仍为其他成员写入零金额。沿用原承担人时保留这些历史行。
   const shares = split.mode === 'one' && previous?.splitMode === 'one' && previous.shares[split.userId] > 0
-    ? { ...previous.shares, [split.userId]: cnyFen }
+    ? { ...previous.shares, [split.userId]: result.cnyFen }
     : result.shares;
   return {
-    day: int(body.day, 0, tripInfo(roomId).dayCount, '日期'),
+    day: int(body.day, 0, trip.dayCount, '日期'),
     name: text(body.name, LIMITS.expenseName, '名称') || category,
-    category, currency, amount, rateMicro, cnyFen, payerId, splitMode: split.mode, shares,
+    category, currency, amount: result.amount, derivedTotal: amount === 0, rateMicro: result.rateMicro, rateSource: result.rateSource,
+    cnyFen: result.cnyFen, payerId, splitMode: split.mode, splitCurrency: result.splitCurrency,
+    shares, originalShares: result.originalShares,
   };
 }
 
@@ -109,13 +129,16 @@ function sameContent(p: Parsed, e: Expense): boolean {
   const ids = Object.keys(p.shares);
   return p.day === e.day && p.name === e.name && p.category === e.category && p.currency === e.currency
     && p.amount === e.amount && p.rateMicro / 1_000_000 === e.rate && p.payerId === e.payerId && p.splitMode === e.splitMode
-    && ids.length === Object.keys(e.shares).length && ids.every((id) => p.shares[id] === e.shares[id]);
+    && p.cnyFen === e.cnyFen && p.derivedTotal === e.derivedTotal && p.rateSource === e.rateSource && p.splitCurrency === e.splitCurrency
+    && ids.length === Object.keys(e.shares).length
+    && ids.every((id) => p.shares[id] === e.shares[id] && p.originalShares?.[id] === e.originalShares?.[id]);
 }
 
-function writeShares(id: string, shares: Record<string, number>): void {
+function writeShares(id: string, { shares, originalShares }: Parsed): void {
   run('DELETE FROM expense_shares WHERE expense_id = ?', id);
   for (const [userId, fen] of Object.entries(shares)) {
-    run('INSERT INTO expense_shares (expense_id, user_id, fen) VALUES (?, ?, ?)', id, userId, fen);
+    run('INSERT INTO expense_shares (expense_id, user_id, fen, original_amount) VALUES (?, ?, ?, ?)',
+      id, userId, fen, originalShares?.[userId] ?? null);
   }
 }
 
@@ -133,10 +156,12 @@ export function createExpense(roomId: string, me: CurrentUser, raw: unknown): Ex
   const t = now();
   commit(roomId, () => {
     const inserted = run(`INSERT INTO expenses (id, room_id, day, name, category, currency, amount, rate_micro, cny_fen, payer_id, split_mode,
-      created_by, updated_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`,
-      id, roomId, p.day, p.name, p.category, p.currency, p.amount, p.rateMicro, p.cnyFen, p.payerId, p.splitMode, me.id, me.id, t, t);
+      rate_source, split_currency, derived_total, created_by, updated_by, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`,
+      id, roomId, p.day, p.name, p.category, p.currency, p.amount, p.rateMicro, p.cnyFen, p.payerId, p.splitMode,
+      p.rateSource, p.splitCurrency, Number(p.derivedTotal), me.id, me.id, t, t);
     if (!inserted) throw new HttpError(409, 'conflict', 'ID 冲突');
-    writeShares(id, p.shares);
+    writeShares(id, p);
   });
   return live(roomId, id);
 }
@@ -149,11 +174,12 @@ export function updateExpense(roomId: string, me: CurrentUser, id: string, raw: 
   const base = typeof body.baseVersion === 'number' ? body.baseVersion : -1;
   commit(roomId, () => {
     const changed = run(`UPDATE expenses SET day = ?, name = ?, category = ?, currency = ?, amount = ?, rate_micro = ?, cny_fen = ?,
-      payer_id = ?, split_mode = ?, version = version + 1, updated_by = ?, updated_at = ?
+      payer_id = ?, split_mode = ?, rate_source = ?, split_currency = ?, derived_total = ?, version = version + 1, updated_by = ?, updated_at = ?
       WHERE id = ? AND room_id = ? AND deleted = 0 AND version = ?`,
-      p.day, p.name, p.category, p.currency, p.amount, p.rateMicro, p.cnyFen, p.payerId, p.splitMode, me.id, now(), id, roomId, base);
+      p.day, p.name, p.category, p.currency, p.amount, p.rateMicro, p.cnyFen, p.payerId, p.splitMode,
+      p.rateSource, p.splitCurrency, Number(p.derivedTotal), me.id, now(), id, roomId, base);
     if (changed === 0) throw new HttpError(409, 'conflict', '对方刚改过这笔账', live(roomId, id));
-    writeShares(id, p.shares);
+    writeShares(id, p);
   });
   return live(roomId, id);
 }
@@ -185,9 +211,16 @@ function repeatedRepayment(roomId: string, id: string, userId: string): Repaymen
     FROM ${REPAYMENTS_WITH_ATTACHMENT} WHERE r.id = ? AND r.room_id = ?`, id, roomId);
   if (!existing) return;
   if (existing.createdBy !== userId) throw new HttpError(409, 'conflict', 'ID 冲突');
+  requireParty(existing, userId);
   const { deleted, ...repayment } = existing;
   if (deleted) throw new HttpError(404, 'not_found', '这笔还款已经撤销了');
   return toRepayment(repayment);
+}
+
+function requireParty(payment: Pick<Repayment, 'fromId' | 'toId'>, userId: string): void {
+  if (payment.fromId !== userId && payment.toId !== userId) {
+    throw new HttpError(403, 'forbidden', '只有付款人或收款人可以操作这笔还款');
+  }
 }
 
 export function createRepayment(roomId: string, me: CurrentUser, raw: unknown): Repayment {
@@ -199,6 +232,7 @@ export function createRepayment(roomId: string, me: CurrentUser, raw: unknown): 
   const fromId = typeof body.fromId === 'string' ? body.fromId : '';
   const toId = typeof body.toId === 'string' ? body.toId : '';
   if (!ids.includes(fromId) || !ids.includes(toId) || fromId === toId) throw new HttpError(400, 'bad_request', '还款的两个人要是房间里的两位成员');
+  requireParty({ fromId, toId }, me.id);
   const amountFen = int(body.amountFen, 1, MAX_AMOUNT.CNY, '还款金额');
   const suggestionVersion = body.suggestionVersion === undefined
     ? undefined
@@ -217,8 +251,10 @@ export function createRepayment(roomId: string, me: CurrentUser, raw: unknown): 
   });
 }
 
-export function undoRepayment(roomId: string, id: string): void {
-  const found = one<{ deleted: number }>('SELECT deleted FROM repayments WHERE id = ? AND room_id = ?', checkId(id), roomId);
+export function undoRepayment(roomId: string, id: string, userId: string): void {
+  const found = one<{ deleted: number; fromId: string; toId: string }>(
+    'SELECT deleted, from_id AS fromId, to_id AS toId FROM repayments WHERE id = ? AND room_id = ?', checkId(id), roomId);
   if (!found || found.deleted === 1) return;
+  requireParty(found, userId);
   commit(roomId, () => run('UPDATE repayments SET deleted = 1 WHERE id = ? AND room_id = ?', id, roomId));
 }

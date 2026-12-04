@@ -16,6 +16,17 @@ html:has(.journal-surface) { --bg: #fff; }
 .journal-surface :is(button, a, input):focus-visible {
   outline: 2px solid var(--text); outline-offset: 2px;
 }
+.btn.primary.journal-ink-button {
+  color: #fff; background: var(--text); border: 1px solid var(--text);
+  border-radius: 4px 6px 3px 5px;
+  box-shadow: 1px 2px 0 -1px var(--card), 1px 3px 0 -1px var(--text);
+}
+@media (hover: hover) {
+  .btn.primary.journal-ink-button:enabled:hover { background: #363636; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .journal-ink-button:active:enabled { transform: translateY(1px); }
+}
 .bar-btn.journal-round-button {
   display: inline-grid; position: relative; place-items: center; flex: none;
   min-width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent;

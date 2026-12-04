@@ -67,7 +67,7 @@ function codeSource(req: IncomingMessage): string {
 }
 
 function verifyCode(req: IncomingMessage, input: unknown, access: 'beta' | 'room'): string | null {
-  const code = text(input, 128, access === 'beta' ? '内测码' : '旅行本邀请码', true);
+  const code = text(input, 128, access === 'beta' ? '内测码' : '房间邀请码', true);
   const source = codeSource(req);
   limitAttempts(codeAttempts, source, 10, '邀请码错误次数太多，稍后再试');
   if (access === 'beta') {
@@ -78,7 +78,7 @@ function verifyCode(req: IncomingMessage, input: unknown, access: 'beta' | 'room
     if (roomId) return roomId;
   }
   failAttempt(codeAttempts, source, CODE_WINDOW);
-  throw new HttpError(403, 'forbidden', access === 'beta' ? '内测码不对' : '旅行本邀请码不对');
+  throw new HttpError(403, 'forbidden', access === 'beta' ? '内测码不对' : '房间邀请码不对');
 }
 
 function credentials(input: Record<string, unknown>): { name: string; pin: string } {
@@ -170,6 +170,6 @@ export function requireMember(req: IncomingMessage, roomId: string): CurrentUser
   const account = requireAccount(req);
   const membership = one<{ joinedAt: string }>(`SELECT joined_at AS joinedAt FROM room_members
     WHERE room_id = ? AND user_id = ?`, roomId, account.id);
-  if (!membership) throw new HttpError(404, 'not_found', '找不到旅行本');
+  if (!membership) throw new HttpError(404, 'not_found', '找不到这趟旅行');
   return { ...account, joinedAt: membership.joinedAt };
 }

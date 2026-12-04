@@ -1,4 +1,4 @@
-// 入口：API + 实时通知（SSE）+ 托管前端构建产物。只用 Node 标准库。
+// 入口：API + 实时通知（SSE）+ 托管前端构建产物。
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -10,6 +10,8 @@ import { archiveRoom, createRoom, listRooms, memberIds, restoreRoom, updateRoom 
 import { obj } from './input.ts';
 import { computeLedger } from '../shared/money.ts';
 import * as photos from './photos.ts';
+import { rotatedPhoto, thumbnail, THUMB_VERSION } from './thumbnails.ts';
+import { startRates } from './rates.ts';
 import * as plans from './plans.ts';
 import * as money from './expenses.ts';
 import * as attachments from './attachments.ts';
@@ -122,6 +124,39 @@ async function readRoomJson(req: http.IncomingMessage, roomId: string): Promise<
   return body;
 }
 
+async function serveImage(
+  req: http.IncomingMessage, res: http.ServerResponse, roomId: string,
+  resolveOriginal: () => { file: string; rotation: number }, preview: boolean, sensitiveOriginal = false,
+): Promise<void> {
+  const { file: original, rotation } = resolveOriginal();
+  if (!fs.existsSync(original)) throw new HttpError(404, 'not_found', '图片不存在');
+  const full = rotation ? await rotatedPhoto(original, rotation) : original;
+  const file = preview ? await thumbnail(full) : full;
+  if (preview || rotation) {
+    if (res.destroyed) return;
+    // 等待缩放期间可能已退出登录、删除照片或更换小票。304 同样需要校验。
+    requireMember(req, roomId);
+    const current = resolveOriginal();
+    if (current.file !== original || current.rotation !== rotation) throw new HttpError(404, 'not_found', '图片已更换');
+  }
+  const etag = '"' + path.basename(original, '.jpg') + '-' + rotation + '-' + (file === full ? 'original' : THUMB_VERSION) + '"';
+  const canCache = !sensitiveOriginal || file !== full;
+  const headers = canCache
+    ? { 'cache-control': 'private, no-cache', etag, vary: 'Cookie' }
+    : { 'cache-control': 'private, no-store' };
+  const tags = req.headers['if-none-match']?.split(',').map(t => t.trim().replace(/^W\//, ''));
+  if (canCache && (tags?.includes(etag) || tags?.includes('*'))) {
+    res.writeHead(304, headers);
+    res.end();
+    return;
+  }
+  res.writeHead(200, {
+    ...headers, 'content-type': 'image/jpeg', 'content-length': fs.statSync(file).size,
+    'x-content-type-options': 'nosniff',
+  });
+  fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
+}
+
 async function handleRoomApi(
   req: http.IncomingMessage, res: http.ServerResponse, url: URL, method: string, roomId: string, parts: string[],
 ): Promise<void> {
@@ -140,12 +175,9 @@ async function handleRoomApi(
   const entryKind = parts[0];
   if (parts.length === 3 && parts[2] === 'attachment' && (entryKind === 'expenses' || entryKind === 'repayments')) {
     if (method === 'GET') {
-      const image = await attachments.readAttachment(roomId, entryKind, pid, url.searchParams.get('v'));
-      res.writeHead(200, {
-        'content-type': 'image/jpeg', 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff',
-      });
-      res.end(image);
-      return;
+      const version = url.searchParams.get('v');
+      return serveImage(req, res, roomId, () => ({ file: attachments.requireAttachment(roomId, entryKind, pid, version, me.id), rotation: 0 }),
+        url.searchParams.get('size') === 'thumb', true);
     }
     if (method === 'PUT') {
       const body = await readBody(req, MAX_PHOTO_BYTES);
@@ -171,12 +203,12 @@ async function handleRoomApi(
       const w = Number(url.searchParams.get('w')), h = Number(url.searchParams.get('h'));
       return sendJson(res, 200, photos.savePhoto(roomId, me, pid, body, w, h, url.searchParams.get('t')));
     }
-    case 'GET /photos/:id': {
-      const file = photos.requireReadablePhoto(roomId, pid);
-      if (!fs.existsSync(file)) throw new HttpError(404, 'not_found', '照片不存在');
-      res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'private, no-store' });
-      fs.createReadStream(file).pipe(res);
-      return;
+    case 'GET /photos/:id':
+      return serveImage(req, res, roomId, () => photos.requireReadablePhoto(roomId, pid),
+        url.searchParams.get('size') === 'thumb');
+    case 'POST /photos/:id/rotate': {
+      const b = await readRoomJson(req, roomId);
+      return sendJson(res, 200, await photos.rotatePhoto(roomId, me, pid, b.rotation));
     }
     case 'DELETE /photos/:id':
       photos.deletePhoto(roomId, me, pid);
@@ -221,7 +253,7 @@ async function handleRoomApi(
     case 'POST /repayments':
       return sendJson(res, 200, money.createRepayment(roomId, me, await readRoomJson(req, roomId)));
     case 'DELETE /repayments/:id':
-      money.undoRepayment(roomId, pid);
+      money.undoRepayment(roomId, pid, me.id);
       return sendJson(res, 200, OK);
   }
   throw new HttpError(404, 'not_found', '接口不存在');
@@ -246,6 +278,7 @@ const server = http.createServer(async (req, res) => {
 const HOST = process.env.HOST;
 
 server.listen({ port: PORT, host: HOST }, () => {
+  startRates();
   const address = server.address();
   const port = address && typeof address !== 'string' ? address.port : PORT;
   console.log(`本机: http://localhost:${port}`);

@@ -1,0 +1,13 @@
+# Local UI screenshots
+/tmp/screenshots/
+/tmp/auth-*.png
+/tmp/currency-*.png
+/tmp/diary-*.png
+/tmp/frog-*.png
+/tmp/personal-*.png
+/tmp/split-*.png
+/tmp/toko-*.png
+!/tmp/toko-seal.png
+/tmp/travel-*.png
+!/tmp/travel-lan-qr.png
+/tmp/trip-*.png

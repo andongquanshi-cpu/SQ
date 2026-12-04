@@ -1,6 +1,6 @@
 // 首页：旅行概览和常用操作。
 import { DiaryIcon, FrogIcon } from './ui.tsx';
-import postmark from './assets/airmail-postmark.png';
+import { TokoPostmark } from './TokoPostmark.tsx';
 import type { TripSnapshot } from '../shared/types.ts';
 
 function PaperAction({ kind, onClick }: { kind: 'plan' | 'expense'; onClick: () => void }) {
@@ -28,7 +28,7 @@ export function Home({ snap, onAddPlan, onAddExpense, onInvite }: {
   snap: TripSnapshot;
   onAddPlan: () => void;
   onAddExpense: () => void;
-  onInvite: () => void;
+  onInvite?: () => void;
 }) {
   const { trip } = snap;
   const archived = Boolean(trip.archivedAt);
@@ -37,11 +37,10 @@ export function Home({ snap, onAddPlan, onAddExpense, onInvite }: {
     <main className="page home">
       <div className="home-cover">
         <div className="home-heading">
-          <FrogIcon scene={archived ? 'rest' : 'depart'} size={44} />
           <h2 className="home-title">{trip.name}</h2>
-          <p className="muted">{trip.destination || '准备出发'}</p>
+          {(trip.destination || trip.startDate) && <p className="muted">{[trip.destination, trip.startDate].filter(Boolean).join(' · ')}</p>}
         </div>
-        <img className="home-postmark" src={postmark} alt="" />
+        <TokoPostmark />
       </div>
 
       {!archived && (
@@ -50,9 +49,9 @@ export function Home({ snap, onAddPlan, onAddExpense, onInvite }: {
           <PaperAction kind="expense" onClick={onAddExpense} />
         </div>
       )}
-      {!archived && trip.ownerId === snap.me.id && trip.inviteCode && (
+      {onInvite && (
         <button type="button" className="link home-invite" onClick={onInvite}>
-          <span className="invite-bubble"><DiaryIcon name="envelope" size={16} />邀请同行</span>
+          <DiaryIcon name="envelope" size={16} />查看邀请码
         </button>
       )}
 

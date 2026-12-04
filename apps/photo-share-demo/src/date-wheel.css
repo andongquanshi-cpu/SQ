@@ -1,0 +1,51 @@
+.date-wheel-trigger {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  width: 100%; padding: 10px 12px; font: inherit; font-size: 16px; color: var(--text);
+  border: 1px solid var(--line); border-radius: 10px; background: var(--card); cursor: pointer;
+}
+.date-wheel-trigger svg { color: var(--muted); }
+.date-wheel-dialog {
+  position: fixed; inset: auto 0 0; margin: auto auto 0;
+  width: min(100%, 480px); max-width: none; max-height: 100dvh;
+  color: var(--text); background: var(--card); border: none; border-radius: 22px 22px 0 0;
+  padding: 0; overscroll-behavior: contain; box-shadow: 0 -8px 42px rgb(0 0 0 / 8%);
+}
+.date-wheel-dialog::backdrop { background: rgb(15 15 18 / 34%); }
+.date-wheel-panel { padding: 6px 16px calc(8px + env(safe-area-inset-bottom)); }
+.date-wheel-bar, .date-wheel-foot { display: flex; align-items: center; justify-content: space-between; }
+.date-wheel-bar h2 { font-size: 1rem; margin: 0; }
+.date-wheel-bar .link, .date-wheel-foot .link { min-height: 44px; min-width: 44px; }
+.date-wheel-bar .link:first-child, .date-wheel-foot .link { color: var(--muted); }
+.date-wheel-bar .link:last-child { font-weight: 650; }
+.date-wheel-foot { padding-left: 6px; border-top: 1px solid #eee; }
+.date-wheel-foot .link { font-size: 14px; }
+.date-wheel-columns {
+  position: relative; display: grid; grid-template-columns: 1.25fr 1fr 1fr;
+  margin-block: 8px 12px; font-variant-numeric: tabular-nums;
+}
+.date-wheel-columns::before {
+  content: ''; position: absolute; inset: 50% 0 auto; transform: translateY(-50%);
+  height: var(--date-row); border-radius: 11px; background: #f1f1f3; pointer-events: none;
+}
+.date-wheel {
+  position: relative; overflow-y: auto; overflow-x: hidden; height: calc(5 * var(--date-row));
+  scroll-snap-type: y mandatory; overscroll-behavior-y: contain; overflow-anchor: none;
+  touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; scrollbar-width: none;
+  mask-image: linear-gradient(to bottom, transparent, #0008 21%, black 40% 60%, #0008 79%, transparent);
+}
+.date-wheel::-webkit-scrollbar { display: none; }
+.date-wheel:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; border-radius: 10px; }
+.date-wheel-track { position: relative; }
+.date-wheel-row {
+  position: absolute; width: 100%; height: var(--date-row); scroll-snap-align: center;
+  display: grid; place-items: center; cursor: pointer; font-size: 19px; white-space: nowrap; color: #555;
+}
+.date-wheel-row[data-selected="true"] { font-weight: 550; font-size: 21px; color: var(--text); }
+@media (prefers-reduced-motion: no-preference) {
+  .date-wheel-dialog[open] .date-wheel-panel { animation: date-wheel-enter 180ms ease-out; }
+  .date-wheel-row span { transition: transform 100ms ease-out; }
+  @keyframes date-wheel-enter { from { transform: translateY(16px); opacity: .7; } }
+}
+@media (min-width: 600px) {
+  .date-wheel-dialog { bottom: 24px; border-radius: 22px; }
+}

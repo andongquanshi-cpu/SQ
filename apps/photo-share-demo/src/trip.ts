@@ -2,6 +2,22 @@
 import { addDays, daysBetween, localDateKey, monthDay, weekday } from '../shared/days.ts';
 import type { Member, Photo, PlanItem, TripInfo, TripSnapshot } from '../shared/types.ts';
 
+/** 首页和房间信息共用同一判断。邀请码只取服务端给当前用户的值。 */
+export function invitationFor({ trip, members, me }: TripSnapshot, synced: boolean) {
+  const remaining = trip.capacity - members.length;
+  if (trip.archivedAt) return { kind: 'notice', message: '旅行已归档，暂停邀请。' } as const;
+  if (trip.capacity === 1) return { kind: 'notice', message: '单人旅行，无法邀请。' } as const;
+  if (!synced) return { kind: 'notice', message: '等待同步，连接恢复后再查看邀请状态。' } as const;
+  if (remaining <= 0) return { kind: 'notice', message: '已满员' } as const;
+  if (trip.ownerId !== me.id) {
+    const owner = members.find(member => member.id === trip.ownerId);
+    const contact = owner ? `房主「${owner.name}」` : '房主';
+    return { kind: 'notice', message: `邀请码仅${contact}可见。` } as const;
+  }
+  if (!trip.inviteCode) return { kind: 'notice', message: '暂时无法获取邀请码，请稍后重试。' } as const;
+  return { kind: 'code', code: trip.inviteCode, remaining } as const;
+}
+
 /** 日期条上的大字："出发前" / "第 2 天" / "1月17日"。 */
 export function dayName(trip: TripInfo, day: number): string {
   if (day === 0) return '出发前';
@@ -99,7 +115,9 @@ export function groupPhotos(trip: TripInfo, photos: Photo[]): PhotoGroup[] {
   const byDate = new Map<string, Photo[]>();
   for (const p of photos) {
     const key = photoDate(p);
-    byDate.set(key, [...(byDate.get(key) ?? []), p]);
+    const group = byDate.get(key);
+    if (group) group.push(p);
+    else byDate.set(key, [p]);
   }
   const thisYear = localDateKey().slice(0, 4);
   return [...byDate.keys()].sort().map((key) => {

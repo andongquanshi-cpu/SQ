@@ -12,3 +12,94 @@
   flex: none;
   vertical-align: -0.18em;
 }
+
+.trip-frog {
+  position: relative; display: inline-grid; place-items: center; flex: none;
+  padding: 0; min-width: 44px; min-height: 44px; background: none; border: 0;
+  cursor: pointer; touch-action: manipulation; border-radius: 8px;
+}
+.trip-frog-step { display: grid; transform-origin: 50% 94%; }
+.trip-frog-step::before {
+  content: ''; position: absolute; inset: auto 16% 0 15%; height: 5%;
+  border-radius: 50%; background: #20202018;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .trip-frog-step { animation: toko-steps 1.2s ease-in-out both; }
+  .trip-frog-step .frog-icon { transform-origin: 50% 93%; animation: toko-hop 1.2s ease-in-out both; }
+  @keyframes toko-steps {
+    0%, 12% { transform: translateX(-24%); }
+    37%, 48% { transform: translateX(-12%); }
+    76%, 100% { transform: translateX(0); }
+  }
+  @keyframes toko-hop {
+    0%, 43%, 87%, 100% { transform: none; }
+    12%, 48% { transform: scale(1.04, .92) rotate(-3deg); }
+    24% { transform: translateY(-16%) rotate(4deg); }
+    37%, 76% { transform: scale(1.05, .91) rotate(2deg); }
+    61% { transform: translateY(-22%) rotate(5deg); }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trip-frog:active .frog-icon { background-position: 0 0 !important; }
+}
+
+/* 只在进入对应栏目时播放一次，列表里的照片占位图和表单保持静止。 */
+@media (prefers-reduced-motion: no-preference) {
+  .tabs [aria-current="page"] .frog-icon,
+  .account-tag-stub .frog-icon,
+  .home-heading [data-frog-scene="rest"] {
+    position: relative;
+    transform-origin: 50% 88%;
+    animation: var(--frog-motion) 720ms ease-in-out;
+  }
+  [data-frog-scene="idle"] { --frog-motion: toko-hello; }
+  [data-frog-scene="map"] { --frog-motion: toko-read; }
+  [data-frog-scene="camera"] { --frog-motion: toko-snap; }
+  [data-frog-scene="receipt"] { --frog-motion: toko-count; }
+  [data-frog-scene="rest"] { --frog-motion: toko-park; }
+
+  @keyframes toko-hello {
+    20% { transform: scale(1.06, .88); }
+    45% { transform: translateY(-18%) rotate(-7deg); }
+    68% { transform: scale(1.05, .93); }
+    83% { transform: rotate(3deg); }
+  }
+  @keyframes toko-read {
+    25% { transform: rotate(-10deg) translateY(-5%); }
+    59% { transform: rotate(7deg) translateY(-3%); }
+    83% { transform: rotate(-3deg); }
+  }
+  @keyframes toko-snap {
+    18% { transform: scale(1.06, .9); }
+    40% { transform: translateY(-21%) rotate(-5deg); }
+    53% { transform: translateY(-16%) rotate(2deg); }
+    75% { transform: scale(1.06, .9); }
+  }
+  @keyframes toko-count {
+    20%, 61% { transform: translateY(2%) scale(1.05, .86); }
+    38%, 78% { transform: translateY(-5%) scale(.98, 1.04); }
+  }
+  @keyframes toko-park {
+    0% { transform: translateX(-24%); }
+    50% { transform: translateX(5%) rotate(5deg); }
+    76% { transform: rotate(-3deg); }
+  }
+
+  /* 镜头旁的小闪光与小票旁的勾只作局部点缀。 */
+  .tabs [aria-current="page"] :is([data-frog-scene="camera"], [data-frog-scene="receipt"])::after {
+    content: ''; position: absolute; pointer-events: none; opacity: 0;
+    width: 12px; height: 14px; right: -2px; top: -5px;
+    background: #e7ad16;
+    clip-path: polygon(50% 0, 62% 36%, 100% 48%, 64% 60%, 51% 100%, 36% 62%, 0 50%, 37% 36%);
+    animation: toko-accent 400ms 210ms ease-out;
+  }
+  .tabs [aria-current="page"] [data-frog-scene="receipt"]::after {
+    clip-path: polygon(0 49%, 15% 36%, 38% 57%, 83% 8%, 100% 20%, 39% 87%);
+    animation-delay: 430ms;
+  }
+  @keyframes toko-accent {
+    0% { transform: scale(.25) rotate(-14deg); }
+    30%, 63% { opacity: 1; transform: scale(1.1); }
+    100% { opacity: 0; transform: translateY(-3px) scale(.75); }
+  }
+}
